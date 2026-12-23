@@ -1,19 +1,19 @@
 // Go Otter Go! — game loop, player, family, camera and interface.
-import * as T from '../vendor/three.bundle.min.js?v=6';
-import { U, waveAt } from './shared.js?v=6';
-import * as W from './world.js?v=6';
-import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=6';
-import { bakeTextures, paintFoliage } from './textures.js?v=6';
-import { Sky } from './sky.js?v=6';
-import { Terrain, dataTextures } from './terrain.js?v=6';
-import { Water } from './water.js?v=6';
-import { Pipeline, QUALITY } from './render.js?v=6';
-import { Flora } from './flora.js?v=6';
-import { Beacon, Props, Clams, Particles } from './props.js?v=6';
-import { Wildlife } from './animals.js?v=6';
-import { Otter, COATS } from './otter.js?v=6';
-import { Input } from './input.js?v=6';
-import * as Snd from './audio.js?v=6';
+import * as T from '../vendor/three.bundle.min.js?v=7';
+import { U, waveAt } from './shared.js?v=7';
+import * as W from './world.js?v=7';
+import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=7';
+import { bakeTextures, paintFoliage } from './textures.js?v=7';
+import { Sky } from './sky.js?v=7';
+import { Terrain, dataTextures } from './terrain.js?v=7';
+import { Water } from './water.js?v=7';
+import { Pipeline, QUALITY } from './render.js?v=7';
+import { Flora } from './flora.js?v=7';
+import { Beacon, Props, Clams, Particles } from './props.js?v=7';
+import { Wildlife } from './animals.js?v=7';
+import { Otter, COATS } from './otter.js?v=7';
+import { Input } from './input.js?v=7';
+import * as Snd from './audio.js?v=7';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
@@ -47,7 +47,7 @@ function buildFamily() {
 }
 
 // ─── Player ──────────────────────────────────────────────────────────────────
-const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, hearts: HEARTS, air: AIR, inv: 0, turbo: 0, ground: true, swim: false, dive: false, idle: 0, floatOn: false, coyote: 0, turn: 0, combo: 0, comboT: 0, stepT: 0, kelp: false, kelpT: 0, wetT: 0, eat: 0 };
+const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, hearts: HEARTS, air: AIR, inv: 0, turbo: 0, ground: true, swim: false, dive: false, idle: 0, floatOn: false, coyote: 0, turn: 0, combo: 0, comboT: 0, stepT: 0, kelp: false, kelpT: 0, wetT: 0, eat: 0, held: 0, shaken: 0 };
 let trail = [];
 const waterAt = (x, z) => waveAt(x, z, time, -W.heightAt(x, z));
 
@@ -70,6 +70,7 @@ function tryMove(dx, dz) {
 }
 
 function updatePlayer(dt) {
+  if ((P.held -= dt) > 0) { P.speed = 2; P.stepT = 1; return; }   // in a shark's jaws
   const m = input.move(), run = input.held('run'), jumpHeld = input.held('jump'), jump = input.take('jump'), wantDive = input.held('dive');
   const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
   let wx = -sy * m.y + cy * m.x, wz = -cy * m.y - sy * m.x;
@@ -136,7 +137,7 @@ const slope = (x, y, z, yaw, s) => {
 
 function poseHero(dt) {
   let pitch, roll = 0; const hs = P.speed || 0;
-  if (P.swim) { pitch = P.dive ? clamp(-Math.atan2(P.vy, hs + 0.4), -1.15, 1.15) : -0.10 + clamp(-P.vy * 0.05, -0.2, 0.2); roll = -P.turn * 0.4; }
+  if (P.swim) { pitch = P.dive ? clamp(-Math.atan2(P.vy, hs + 0.4), -1.15, 1.15) : -0.10 + clamp(-P.vy * 0.05, -0.2, 0.2); roll = -P.turn * 0.4; if (P.held > 0) { pitch = 0.15; roll = P.shaken * 0.7; } }
   else if (P.ground) [pitch, roll] = slope(P.x, P.y, P.z, P.yaw, SIZE_P); else pitch = clamp(-Math.atan2(P.vy, hs + 2.5), -0.8, 0.9);
   // Glance at the nearest thing of interest
   let look = [0, 0], best = 7; for (const f of FAMILY) if (f.status !== 'home') { const d = Math.hypot(f.x - P.x, f.z - P.z); if (d < best && f.status === 'lost') { best = d; look = [clamp(angDiff(Math.atan2(f.x - P.x, f.z - P.z), P.yaw), -1.1, 1.1), 0]; } }
@@ -191,19 +192,28 @@ function win() {
 }
 
 // ─── Damage, pickups, messages ───────────────────────────────────────────────
-const HURT = { shark: 'Shark! Head for the shallows or hide in kelp.', eagle: 'An eagle swooped! Dive, or run under the trees.', crab: 'Pinched! Jump on crabs from above.', air: 'Out of breath! Swim up for air.', bear: 'The bear swatted you! Give bears plenty of room.', wolf: 'Bitten! Wolves stop at the water, and you can outrun them.' };
+const HURT = { shark: 'Chomp! A shark bit you. Get to shallow water or kelp!', eagle: 'An eagle swooped! Dive, or run under the trees.', crab: 'Pinched! Jump on crabs from above.', air: 'Out of breath! Swim up for air.', bear: 'The bear swatted you! Give bears plenty of room.', wolf: 'Bitten! Wolves stop at the water, and you can outrun them.' };
 const WARN = { shark: 'Shark! Swim for shallow water or kelp.', eagle: 'Eagle overhead! Dive or find cover.', bear: 'A bear! Back away before it charges.', wolf: 'Wolves! Sprint away, or get to the water.' };
 let calmT = 0, mendT = 0;
 function damage(kind, sx, sz) {
   if (P.inv > 0 || state !== 'play') return false;
   P.hearts = Math.max(0, P.hearts - (kind === 'shark' || kind === 'bear' ? 2 : 1)); P.inv = 2.6; mendT = 0; if (kind !== 'air' && kind !== 'crab') calmT = 6; hurt = 1; shake = 0.5; Snd.fx.hit(); heartsHud(); alertMsg(HURT[kind], true);
-  const dx = P.x - sx, dz = P.z - sz, l = Math.hypot(dx, dz) || 1, k = { shark: 9, eagle: 6, crab: 4.5, air: 0, bear: 8, wolf: 5 }[kind]; P.kx = dx / l * k; P.kz = dz / l * k; if (P.ground && kind !== 'air') { P.vy = 3.4; P.ground = false; }
+  const dx = P.x - sx, dz = P.z - sz, l = Math.hypot(dx, dz) || 1, k = { shark: 0, eagle: 6, crab: 4.5, air: 0, bear: 8, wolf: 5 }[kind]; P.kx = dx / l * k; P.kz = dz / l * k; if (P.ground && kind !== 'air') { P.vy = 3.4; P.ground = false; }
   if (P.hearts <= 0) { state = 'fainted'; fadeOut(() => { P.hearts = HEARTS; heartsHud(); goHome(); for (const f of FAMILY) if (f.status === 'with') { f.x = P.x; f.z = P.z; } state = 'play'; speak(save.name, 'Phew. The tide carried me back home. Let\'s try again.'); }); }
   return true;
 }
 const hooks = {
   hit: damage,
   warn: k => { if (state !== 'play') return; Snd.fx[k](); alertMsg(WARN[k], true); },
+  hold: (x, y, z, yaw, shaken, dt) => {
+    if ((state !== 'play' && state !== 'fainted') || Math.hypot(x - P.x, z - P.z) > 4) return false;
+    if (P.held <= 0) { Snd.fx.chomp(); parts.splash(x, z, 0, 2); P.floatOn = false; } const k = damp(20, dt); P.x += (x - P.x) * k; P.y += (y - P.y) * k; P.z += (z - P.z) * k; P.yaw += angDiff(yaw + Math.PI / 2, P.yaw) * k;
+    P.vx = P.vy = P.vz = P.kx = P.kz = 0; P.held = 0.12; P.shaken = shaken;
+    // Swing round to see it
+    const turn = angDiff(yaw + (angDiff(cam.yaw, yaw) >= 0 ? 1.05 : -1.05), cam.yaw); cam.yaw += turn * damp(6, dt); cam.pitch += (0.16 - cam.pitch) * damp(6, dt); P.inv = Math.max(P.inv, 2.3); shake = Math.max(shake, 0.28);
+    if (Math.random() < dt * 14) { parts.splash(x, z, 0, 0.9); for (let i = 0; i < 4; i++) parts.bubble(x, y, z); if (Math.random() < 0.4) Snd.fx.splash(0.35); } return true;
+  },
+  release: yaw => { if (P.held > 0) { P.held = 0; P.kx = Math.cos(yaw) * 7; P.kz = -Math.sin(yaw) * 7; } },
   wake: (x, z) => { if (Math.hypot(x - P.x, z - P.z) < 75) parts.splash(x, z, 0.02, 0.35); },
   sound: k => { if (state === 'play') Snd.fx[k](); },
   meet: () => { if (state === 'play') alertMsg('Orcas! This family eats fish, so you can swim with them. Sharks stay away from them.'); },

@@ -1,12 +1,12 @@
 // The big animals: a friendly orca pod, brown bears and a wolf pack. They are here to be
 // respected: orcas never hurt anyone, a bear gives one warning before it charges, and wolves
 // hunt in pairs until you outrun them, swim or get home.
-import * as T from '../vendor/three.bundle.min.js?v=6';
-import { U, patch } from './shared.js?v=6';
-import { sculpt, loft, blade, paint } from './sculpt.js?v=6';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=6';
-import * as W from './world.js?v=6';
-import { CAUSTIC_GLSL } from './terrain.js?v=6';
+import * as T from '../vendor/three.bundle.min.js?v=7';
+import { U, patch } from './shared.js?v=7';
+import { sculpt, loft, blade, paint } from './sculpt.js?v=7';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=7';
+import * as W from './world.js?v=7';
+import { CAUSTIC_GLSL } from './terrain.js?v=7';
 
 const TAU = Math.PI * 2, wrap = a => a - TAU * Math.round(a / TAU);
 const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'tail1', 'tail2', ...['L', 'R'].flatMap(s => ['arm', 'fore', 'hand', 'leg', 'shin', 'foot'].map(n => n + s))];
