@@ -1,9 +1,9 @@
 // The otters: one sculpted, skinned body shared by everybody, covered in shell fur,
 // with fully procedural animation for running, swimming, diving and floating.
-import * as T from '../vendor/three.bundle.min.js?v=3';
-import { U, patch } from './shared.js?v=3';
-import { sculpt } from './sculpt.js?v=3';
-import { clamp, lerp, damp, smooth } from './noise.js?v=3';
+import * as T from '../vendor/three.bundle.min.js?v=4';
+import { U, patch } from './shared.js?v=4';
+import { sculpt } from './sculpt.js?v=4';
+import { clamp, lerp, damp, smooth } from './noise.js?v=4';
 
 export const COATS = [
   { id: 'brown', name: 'Brown', back: '#64452f', belly: '#c4a27c' },
@@ -189,7 +189,7 @@ export class Otter {
     const face = new T.Group(); face.position.set(-J.head[0], -J.head[1], -J.head[2]); this.b.head.add(face);
     this.eyes = [1, -1].map(s => { const e = new T.Mesh(S.eye, S.eyeMat); e.position.set(s * 0.0405, 0.3955, 0.4765); face.add(e); return e; });
     const nose = new T.Mesh(S.nose, S.noseMat); nose.position.set(0, 0.3745, 0.5245); face.add(nose, new T.Mesh(S.whisk, S.whiskMat));
-    this.t = Math.random() * 50; this.phase = 0; this.cycle = Math.random(); this.pace = 0; this.strideLen = 1; this.paw = [1, 1, 1, 1]; this.w = { swim: 0, dive: 0, float: 0, run: 0, sit: 0, dance: 0, air: 0 };
+    this.t = Math.random() * 50; this.stroke = Math.random() * 6; this.cycle = Math.random(); this.pace = 0; this.strideLen = 1; this.paw = [1, 1, 1, 1]; this.w = { swim: 0, dive: 0, float: 0, run: 0, sit: 0, dance: 0, air: 0 };
     this.lookYaw = 0; this.lookPitch = 0; this.pitch = 0; this.roll = 0; this.blink = 2; this.shells = 20;
   }
 
@@ -258,8 +258,7 @@ export class Otter {
     this.turn = (this.turn ?? 0) + (clamp(s.turn ?? 0, -1, 1) - (this.turn ?? 0)) * damp(6, dt);
     this.u.uWet.value += ((s.wet ? 1 : 0) - this.u.uWet.value) * damp(s.wet ? 4 : 0.10, dt);
     const land = 1 - w.swim, run = w.run, amp = Math.min(run * 1.6, 1);
-    this.phase += dt * (3.2 + run * 5.5) / Math.sqrt(this.size);
-    const ph = this.phase, sn = Math.sin, cs = Math.cos;
+        const sn = Math.sin, cs = Math.cos;
     const idle = land * (1 - amp);
     const breath = sn(t * 2.1) * 0.5 + 0.5;
     for (const n of NAMES) b[n].rotation.set(0, 0, 0);
@@ -291,18 +290,25 @@ export class Otter {
       for (const L of ['L', 'R']) { R('arm' + L, -0.9 * a); R('fore' + L, 0.2 * a); R('leg' + L, 0.8 * a); R('shin' + L, 0.4 * a); }
       R('spine', -0.10 * a); R('head', 0.15 * up * a); R('tail1', 0.25 * up * a); R('tail2', 0.2 * up * a);
     }
-    // Swimming: body wave with the tail, front paws tucked, hind feet paddling
+    // Swimming. Slowly, an otter dog-paddles with all four paws. At speed or under water the
+    // whole body and tail ripple up and down in one wave running back to the tail tip, both
+    // webbed hind feet kick together, and the front paws tuck in against the chest.
     if (w.swim > 0.01) {
-      const m = w.swim * (1 - w.float), a = (0.25 + 0.75 * amp) * m, d = w.dive * m, sf = (1 - w.dive) * m;
-      const wv = o => sn(ph - o);
-      R('hips', (0.10 * wv(0.6)) * a); R('spine', 0.12 * wv(0) * a); R('chest', -0.11 * wv(-0.5) * a); R('neck', -0.08 * wv(-0.9) * a - 0.34 * sf - 0.16 * d); R('head', 0.18 * sf + 0.05 * d - 0.05 * wv(-1.2) * a);
-      R('tail1', (0.24 * wv(1.3)) * a + 0.16 * m); R('tail2', 0.34 * wv(2.1) * a + 0.10 * m); R('tail3', 0.40 * wv(2.9) * a);
-      for (const [L, o, sd] of [['L', 0, 1], ['R', Math.PI, -1]]) {
-        const pd = sn(ph * 1.15 + o * (1 - w.dive));
-        R('arm' + L, (1.05 + 0.10 * pd) * m, 0, -0.10 * sd * m); R('fore' + L, 0.25 * m); R('hand' + L, 0.55 * m);
-        R('leg' + L, (1.05 + 0.48 * pd * (0.35 + amp)) * m, 0, 0.16 * sd * m); // Push with a flat webbed foot, then fold it away to come forward again
-        const push = cs(ph * 1.15 + o * (1 - w.dive)) * (0.35 + 0.65 * amp);
-        R('shin' + L, (0.42 - 0.34 * push - 0.10 * pd) * m); R('foot' + L, (0.70 - 0.55 * push) * m);
+      const m = w.swim * (1 - w.float), v = this.pace, fast = Math.max(smooth(1.2, 3.2, v), w.dive), d = w.dive * m, sf = (1 - w.dive) * m;
+      this.stroke += TAU * dt * lerp(0.95, 0.65 + 0.2 * Math.min(v, 9), fast); const q = this.stroke;
+      const a = fast * m * lerp(0.45, 1, smooth(0.5, 4.5, v)), slow = (1 - fast) * m;
+      const Y = z => { const n = (0.385 - z) / 1.335; return a * (0.016 + 0.080 * n + 0.095 * n * n) * sn(q + 4.2 * z); }, tilt = (z1, z2) => -Math.atan2(Y(z1) - Y(z2), z1 - z2);
+      const hp = tilt(-0.07, -0.27), sp = tilt(0.13, -0.07), ch = tilt(0.27, 0.13), nk = tilt(0.385, 0.27), t1 = tilt(-0.42, -0.60), t2 = tilt(-0.60, -0.78), t3 = tilt(-0.78, -0.95);
+      b.hips.position.y += Y(-0.27);
+      R('hips', hp, 0.07 * sn(q) * slow); R('spine', sp - hp, -0.10 * sn(q) * slow); R('chest', ch - sp); R('neck', nk - ch + 0.30 * d - lerp(0.34, 0.20, fast) * sf); R('head', -0.85 * nk - 0.22 * d + 0.16 * sf);
+      R('tail1', t1 - hp + 0.16 * m, -0.12 * sn(q - 0.6) * slow); R('tail2', t2 - t1 + 0.10 * m, -0.18 * sn(q - 1.4) * slow); R('tail3', t3 - t2, -0.20 * sn(q - 2.2) * slow);
+      const kick = sn(q + 0.6), swing = -cs(q + 0.6), kf = fast * m * lerp(0.35, 1, smooth(0.3, 3, v)), hold = fast * m;
+      for (const [L, sd] of [['L', 1], ['R', -1]]) {
+        R('leg' + L, 0.98 * hold + 0.42 * swing * kf, 0, 0.14 * sd * hold); R('shin' + L, 0.40 * hold - 0.32 * kick * kf); R('foot' + L, 0.85 * hold - 0.32 * kick * kf);
+        R('arm' + L, 1.12 * hold, 0, -0.10 * sd * hold); R('fore' + L, 0.32 * hold); R('hand' + L, 0.55 * hold);
+        const f = q + (sd > 0 ? 0 : Math.PI), h = f + Math.PI, pf = sn(f), ph2 = sn(h);   // front and opposite hind paw stroke together
+        R('arm' + L, (-0.22 - 0.60 * cs(f)) * slow, 0, 0.08 * sd * slow); R('fore' + L, -0.85 * Math.max(0, -pf) * slow); R('hand' + L, (0.70 + 0.35 * Math.max(0, -pf)) * slow);
+        R('leg' + L, (0.55 - 0.50 * cs(h)) * slow, 0, 0.12 * sd * slow); R('shin' + L, (0.45 - 0.38 * ph2) * slow); R('foot' + L, (0.85 - 0.20 * ph2) * slow);
       }
     }
     // Floating on the back, paws on the chest — the classic otter rest

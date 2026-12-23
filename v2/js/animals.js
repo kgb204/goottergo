@@ -1,10 +1,10 @@
 // Predators and wildlife: sharks, eagles, crabs, gulls and fish.
-import * as T from '../vendor/three.bundle.min.js?v=3';
-import { U, patch } from './shared.js?v=3';
-import { CAUSTIC_GLSL } from './terrain.js?v=3';
-import { sculpt, loft, blade, paint } from './sculpt.js?v=3';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=3';
-import * as W from './world.js?v=3';
+import * as T from '../vendor/three.bundle.min.js?v=4';
+import { U, patch } from './shared.js?v=4';
+import { CAUSTIC_GLSL } from './terrain.js?v=4';
+import { sculpt, loft, blade, paint } from './sculpt.js?v=4';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=4';
+import * as W from './world.js?v=4';
 
 const merge = gs => T.mergeGeometries(gs.map(g => { const h = g.index ? g : T.mergeVertices(g); for (const k of Object.keys(h.attributes)) if (!['position', 'normal', 'color', 'aLeg'].includes(k)) h.deleteAttribute(k); return h; }));
 const flat = (g, r, gg, b) => paint(g, () => [r, gg, b]);

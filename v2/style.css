@@ -61,10 +61,15 @@ dl.keys dt { font-weight: 700; color: var(--sun); }
 #family .home i { border: 2px solid #8fd694; background: var(--c); }
 #map { position: absolute; right: max(1rem, env(safe-area-inset-right)); top: max(1rem, env(safe-area-inset-top)); width: 168px; height: 168px; }
 #pause-btn { position: absolute; right: calc(max(1rem, env(safe-area-inset-right)) + 172px); top: max(1rem, env(safe-area-inset-top)); pointer-events: auto; padding: .35rem .7rem; background: rgb(8 28 33 / .5); font-size: .85rem; letter-spacing: .08em; }
-#alert { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font: 700 1.35rem/1.3 Georgia, serif; text-align: center; width: min(90vw, 34rem); opacity: 0; transition: opacity .25s; }
+#alert { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); font: 700 1.35rem/1.3 Georgia, serif; text-align: center; width: max-content; max-width: min(90vw, 34rem); text-wrap: balance; padding: .55rem 1.1rem; border-radius: 12px; background: var(--shade); opacity: 0; transition: opacity .25s; }
 #alert.show { opacity: 1; } #alert.danger { color: #ffb3a3; }
 #speech { position: absolute; left: 50%; bottom: max(2rem, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(34rem, 88vw); background: var(--shade); border-radius: 12px; padding: .9rem 1.2rem; }
-#speech b { color: var(--sun); font-size: 1.15rem; }
+#speech { pointer-events: auto; cursor: pointer; } #speech p { font-size: 1.15rem; line-height: 1.5; }
+#speech b { color: var(--sun); font-size: 1.15rem; } #speech small { display: block; margin-top: .35rem; text-align: right; opacity: .75; } .for-touch, .touch .for-keys { display: none; } .touch .for-touch { display: inline; }
+
+/* Points the way home while someone is following you */
+#homeward { position: absolute; right: max(1rem, env(safe-area-inset-right)); top: calc(max(1rem, env(safe-area-inset-top)) + 176px); width: 168px; display: flex; align-items: center; justify-content: center; gap: .5rem; padding: .35rem .6rem; border-radius: 12px; background: rgb(20 92 50 / .82); border: 2px solid #8fd694; font-size: 1rem; }
+#home-arrow { flex: none; width: 1.7rem; height: 1.7rem; fill: #c9ffd4; }
 
 /* Touch controls */
 #stick, #pads { display: none; }
@@ -75,11 +80,15 @@ dl.keys dt { font-weight: 700; color: var(--sun); }
 #pads button { pointer-events: auto; width: 4.1rem; height: 4.1rem; padding: 0; border-radius: 50%; background: rgb(8 28 33 / .45); touch-action: none; }
 #pads .big { grid-area: jump; width: 5.6rem; height: 5.6rem; }
 #pads .down { background: rgb(242 181 68 / .6); }
+.touch #homeward { width: auto; left: max(1.1rem, env(safe-area-inset-left)); right: auto; top: calc(max(1rem, env(safe-area-inset-top)) + 5.6rem); font-size: .9rem; padding: .2rem .6rem; }
+.touch #alert { max-width: calc(100vw - 27rem); font-size: 1.1rem; }
+@media (orientation: portrait) { .touch #homeward { top: calc(max(1rem, env(safe-area-inset-top)) + 8.1rem); } .touch #alert { max-width: 90vw; top: max(22%, 11.8rem); } }
 .touch #speech { bottom: max(1rem, env(safe-area-inset-bottom)); width: min(24rem, calc(100vw - 27rem)); font-size: .92rem; padding: .6rem 1rem; }
 @media (orientation: portrait) { .touch #speech { bottom: 14rem; width: 88vw; } }
 
 @media (max-width: 720px) {
   #map { width: 112px; height: 112px; } #pause-btn { right: max(1rem, env(safe-area-inset-right)); top: calc(max(1rem, env(safe-area-inset-top)) + 120px); }
+  #homeward { width: auto; left: max(1.1rem, env(safe-area-inset-left)); right: auto; top: calc(max(1rem, env(safe-area-inset-top)) + 8.1rem); font-size: .9rem; padding: .2rem .6rem; }
   #family { top: auto; left: max(1.1rem, env(safe-area-inset-left)); transform: none; top: calc(max(1rem, env(safe-area-inset-top)) + 5.6rem); gap: .4rem; } #family div { font-size: 0; } #family i { width: 1.9rem; height: 1.9rem; font-size: .9rem; }
   #screens section { background: rgb(8 28 33 / .74); } dl.keys { grid-template-columns: auto 1fr; }
 }

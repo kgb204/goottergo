@@ -1,19 +1,19 @@
 // Go Otter Go! 2 — game loop, player, family, camera and interface.
-import * as T from '../vendor/three.bundle.min.js?v=3';
-import { U, waveAt } from './shared.js?v=3';
-import * as W from './world.js?v=3';
-import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=3';
-import { bakeTextures, paintFoliage } from './textures.js?v=3';
-import { Sky } from './sky.js?v=3';
-import { Terrain, dataTextures } from './terrain.js?v=3';
-import { Water } from './water.js?v=3';
-import { Pipeline, QUALITY } from './render.js?v=3';
-import { Flora } from './flora.js?v=3';
-import { Beacon, Props, Clams, Particles } from './props.js?v=3';
-import { Wildlife } from './animals.js?v=3';
-import { Otter, COATS } from './otter.js?v=3';
-import { Input } from './input.js?v=3';
-import * as Snd from './audio.js?v=3';
+import * as T from '../vendor/three.bundle.min.js?v=4';
+import { U, waveAt } from './shared.js?v=4';
+import * as W from './world.js?v=4';
+import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=4';
+import { bakeTextures, paintFoliage } from './textures.js?v=4';
+import { Sky } from './sky.js?v=4';
+import { Terrain, dataTextures } from './terrain.js?v=4';
+import { Water } from './water.js?v=4';
+import { Pipeline, QUALITY } from './render.js?v=4';
+import { Flora } from './flora.js?v=4';
+import { Beacon, Props, Clams, Particles } from './props.js?v=4';
+import { Wildlife } from './animals.js?v=4';
+import { Otter, COATS } from './otter.js?v=4';
+import { Input } from './input.js?v=4';
+import * as Snd from './audio.js?v=4';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
@@ -34,8 +34,10 @@ const FAMILY = [
   { id: 'finn', name: 'Finn', coat: 0, size: 0.72, col: '#6a4a33', say: n => `Captain ${n}, permission to come ashore? This is the best shipwreck ever.` },
   { id: 'grandpa', name: 'Grandpa', coat: 1, size: 1.0, col: '#77746f', say: n => `Well, ${n}, I've been counting seabirds up here since the storm. Shall we go home?` },
 ];
+let homeLight;
 function buildFamily() {
   const p = W.places;
+  homeLight = new Beacon(water, [0.30, 1, 0.45], 90);
   const spots = { mum: [p.pond.x, p.pond.z, 'float'], dad: [p.kelp.x + 6, p.kelp.z - 4, 'float'], willow: [props.sisterSpot.x, props.sisterSpot.z, 'sit'], finn: [props.brotherSpot.x, props.brotherSpot.z, 'sit'], grandpa: [p.stacks.x, p.stacks.z, 'sit'] };
   FAMILY.forEach((f, i) => {
     f.o = new Otter(scene, { coat: COATS[f.coat], size: f.size, headScale: f.size < 0.85 ? 1.12 : 1 });
@@ -180,10 +182,10 @@ function updateFamily(dt) {
 }
 function foundFamily(f) {
   f.status = 'with'; Snd.fx.found(); parts.sparkle(f.x, f.y + 0.6, f.z, 26, true); speak(f.name, f.say(save.name)); familyHud(); P.hearts = HEARTS; heartsHud(); writeSave();
-  if (FAMILY.every(a => a.status !== 'lost')) setTimeout(() => alertMsg('That\'s everyone! Lead them home to the cove.'), 7500);
+  alertMsg(FAMILY.every(a => a.status !== 'lost') ? 'That\'s everyone! Follow the green light home to the cove.' : `You found ${f.name}! Follow the green light to take ${f.name} home.`);
 }
 function win() {
-  state = 'won'; save.won = true; writeSave(); Snd.fx.found(); setTimeout(Snd.fx.gold, 900); input.enable(false);
+  clearMessages(); state = 'won'; save.won = true; writeSave(); Snd.fx.found(); setTimeout(Snd.fx.gold, 900); input.enable(false);
   const t = Math.round(save.played); $('won-text').textContent = `${save.name} brought Mum, Dad, Willow, Finn and Grandpa back to the holt in ${Math.floor(t / 60)} min ${t % 60} s, with ${save.clams.length} of ${clams.items.length} clams.`;
   setTimeout(() => screen('won'), 5200);
 }
@@ -208,9 +210,35 @@ function gotClam(c) {
   if (c.gold) { Snd.fx.gold(); P.turbo = 14; heal(HEARTS); alertMsg('Golden clam! Super speed.'); } else { Snd.fx.clam(P.combo); if (save.clams.length % 10 === 0) heal(1); }
   clamHud(); writeSave();
 }
-let alertT = 0, speechT = 0;
-function alertMsg(t, danger = false) { const a = $('alert'); a.textContent = t; a.className = danger ? 'show danger' : 'show'; alertT = 3.6; }
-function speak(n, t) { $('speech').querySelector('b').textContent = n; $('speech').querySelector('p').textContent = t; show('speech'); speechT = 7; Snd.fx.squeak(); }
+// Messages wait their turn and stay up long enough for a child to read them (about one word
+// every three quarters of a second). Warnings jump the queue; whatever they cut off comes back.
+const readTime = t => 3 + t.split(/\s+/).length * 0.75;
+let alertT = 0, speechT = 0, alertNow = null; const alertQ = [], speechQ = [];
+function showAlert(a) { alertNow = a; const e = $('alert'); e.textContent = a.t; e.className = a.danger ? 'show danger' : 'show'; alertT = a.left; }
+function alertMsg(t, danger = false) {
+  if (alertNow?.t === t) { alertT = Math.max(alertT, 3); return; } if (alertQ.some(a => a.t === t)) return;
+  const a = { t, danger, left: readTime(t) };
+  if (!alertNow) showAlert(a);
+  else if (danger) { if (!alertNow.danger && alertT > 1.5) alertQ.unshift({ ...alertNow, left: Math.max(alertT, 4) }); showAlert(a); }
+  else alertQ.push(a);
+}
+function speak(n, t) { speechQ.push([n, t]); if (speechT <= 0) nextSpeech(); }
+function nextSpeech() {
+  const s = speechQ.shift(); speechT = 0; show('speech', !!s); if (!s) return;
+  $('speech').querySelector('b').textContent = s[0]; $('speech').querySelector('p').textContent = s[1]; speechT = readTime(s[1]) + 2; Snd.fx.squeak();
+}
+function clearMessages() { alertQ.length = speechQ.length = 0; alertT = speechT = 0; alertNow = null; $('alert').classList.remove('show'); show('speech', false); }
+function updateMessages(dt) {
+  if (alertNow && (alertT -= dt) <= 0) { alertNow = null; if (alertQ.length) showAlert(alertQ.shift()); else $('alert').classList.remove('show'); }
+  if (speechT > 0 && (speechT -= dt) <= 0) nextSpeech();
+}
+
+// ─── The way home ────────────────────────────────────────────────────────────
+function updateHomeward(dt) {
+  const on = state === 'play' && FAMILY.some(f => f.status === 'with'), dx = props.den.x - P.x, dz = props.den.z - P.z, d = Math.hypot(dx, dz);
+  homeLight.update(dt, props.den.x, W.heightAt(props.den.x, props.den.z), props.den.z, d, on); show('homeward', on); if (!on) return;
+  $('home-arrow').style.transform = `rotate(${(cam.yaw + Math.PI - Math.atan2(dx, dz)).toFixed(3)}rad)`; $('home-far').textContent = d < 14 ? 'You\'re here!' : `${Math.round(d / 5) * 5} m`;
+}
 function fadeOut(fn) { fadeTo = 1; afterFade = fn; }
 
 const HEART = 'M12 21C5 15.4 2 11.9 2 7.9 2 5 4.2 3 6.8 3 8.900 3 10.900 4.200 12 6.300 13.100 4.200 15.100 3 17.200 3 19.800 3 22 5 22 7.900 22 11.900 19 15.400 12 21Z';
@@ -232,8 +260,8 @@ function drawMapImage() {
 function drawMap() {
   const c = $('map'), g = c.getContext('2d'), R = c.width / 2, zoom = 1.05; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.width); g.save(); g.beginPath(); g.arc(R, R, R - 5, 0, 7); g.clip(); g.fillStyle = '#12424f'; g.fillRect(0, 0, c.width, c.width);
   g.translate(R, R); g.rotate(cam.yaw); g.scale(zoom, zoom); g.translate(-P.x, -P.z); g.drawImage(mapImg, -512, -512, 1024, 1024); g.restore();
-  const mark = (x, z, col, label, ring) => { const dx = (x - P.x) * zoom, dz = (z - P.z) * zoom, cs = Math.cos(cam.yaw), sn = Math.sin(cam.yaw); let mx = dx * cs - dz * sn, my = dx * sn + dz * cs; const l = Math.hypot(mx, my), lim = R - 20; if (l > lim) { mx *= lim / l; my *= lim / l; } g.fillStyle = col; g.strokeStyle = ring; g.lineWidth = 3; g.beginPath(); g.arc(R + mx, R + my, 13, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '700 16px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, R + mx, R + my + 1); };
-  mark(props.den.x, props.den.z, '#2f6d44', '⌂', '#dff0d8'); for (const f of FAMILY) if (f.status === 'lost') mark(f.lost.x, f.lost.z, '#b8472f', '?', '#ffe0a0');
+  const mark = (x, z, col, label, ring, size = 13) => { const dx = (x - P.x) * zoom, dz = (z - P.z) * zoom, cs = Math.cos(cam.yaw), sn = Math.sin(cam.yaw); let mx = dx * cs - dz * sn, my = dx * sn + dz * cs; const l = Math.hypot(mx, my), lim = R - 20; if (l > lim) { mx *= lim / l; my *= lim / l; } g.fillStyle = col; g.strokeStyle = ring; g.lineWidth = 3; g.beginPath(); g.arc(R + mx, R + my, size, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '700 16px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, R + mx, R + my + 1); };
+  { const home = FAMILY.some(f => f.status === 'with'); mark(props.den.x, props.den.z, home ? '#2fae5b' : '#2f6d44', '⌂', home ? '#ffffff' : '#dff0d8', home ? 17 + 3 * Math.sin(time * 4) : 13); } for (const f of FAMILY) if (f.status === 'lost') mark(f.lost.x, f.lost.z, '#b8472f', '?', '#ffe0a0');
   for (const s of wild.sharks) if (s.state === 'hunt') mark(s.x, s.z, '#30343a', '!', '#ff6a50');
   g.save(); g.translate(R, R); g.rotate(cam.yaw - P.yaw); g.fillStyle = '#fff'; g.strokeStyle = '#0d2a30'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 13); g.lineTo(9, -10); g.lineTo(0, -5); g.lineTo(-9, -10); g.closePath(); g.stroke(); g.fill(); g.restore();
   g.lineWidth = 5; g.strokeStyle = 'rgba(246,241,228,.75)'; g.beginPath(); g.arc(R, R, R - 4, 0, 7); g.stroke();
@@ -291,7 +319,7 @@ function step(dt) {
 
   hurt = Math.max(0, hurt - dt * 1.4); fade += (fadeTo - fade) * damp(5, dt); if (fadeTo === 1 && fade > 0.97) { afterFade?.(); afterFade = null; fadeTo = 0; }
   pipe.grade.uniforms.uHurt.value = Math.max(hurt, P.hearts === 1 && state === 'play' ? 0.28 + 0.12 * Math.sin(time * 4) : 0); pipe.grade.uniforms.uFade.value = fade;
-  if ((alertT -= dt) < 0) $('alert').classList.remove('show'); if (speechT > 0 && (speechT -= dt) <= 0) show('speech', false);
+  updateMessages(dt); updateHomeward(dt);
   const br = $('breath'); br.classList.toggle('hidden', P.air > AIR - 1); br.classList.toggle('low', P.air < 10); br.firstElementChild.style.transform = `scaleX(${clamp(P.air / AIR, 0, 1)})`;
   if ((mapT -= dt) < 0 && state !== 'title') { mapT = 0.05; drawMap(); }
   if ((moodT -= dt) < 0) { moodT = 0.25; const h = W.heightAt(P.x, P.z), f = W.biomeAt(P.x, P.z, 0), e = sky.elev, rising = sky.time < 0.5; Snd.ambient({ shore: clamp(1.1 - Math.abs(h - 0.5) / 14, 0.12, 1), wind: clamp(h / 45, 0, 1), under: !!U.uCamUnder.value, forest: f, night: U.uNight.value }); Snd.setMood(U.uCamUnder.value && P.y < -4 ? 'deep' : U.uNight.value > 0.6 ? 'night' : e < 0.03 ? 'dusk' : e < 0.26 && !rising ? 'sunset' : f > 0.5 && h > 2 ? 'forest' : 'day'); }
@@ -306,11 +334,12 @@ function frame(now) {
 function setQuality(name) { opts.quality = name; store.set('otter2Options', opts); $('quality').value = name; const q = QUALITY[name]; pipe.auto = 1; pipe.cap = 1; pipe.setQuality(q); sky.setShadow(q.shadow, q.range); flora.setQuality(q); }
 function writeSave() { save.family = Object.fromEntries(FAMILY.map(f => [f.id, f.status === 'nesting' ? 'home' : f.status])); save.time = sky.time; store.set('otter2Save', save); show('resume-save', true); }
 function begin(s) {
-  save = s; Snd.start(); applyCoat(save.coat); clams.items.forEach(c => { c.got = save.clams.includes(c.i); }); P.hearts = HEARTS; P.turbo = 0; P.inv = 0;
+  clearMessages(); save = s; Snd.start(); applyCoat(save.coat); clams.items.forEach(c => { c.got = save.clams.includes(c.i); }); P.hearts = HEARTS; P.turbo = 0; P.inv = 0;
   FAMILY.forEach(f => { f.status = save.family?.[f.id] ?? 'lost'; if (f.status === 'home') { f.x = f.nest.x; f.z = f.nest.z; } else { f.x = f.lost.x; f.z = f.lost.z; } f.speed = 0; });
   goHome(); FAMILY.forEach(f => { if (f.status === 'with') { f.x = P.x; f.z = P.z; f.y = P.y; } });
   if (save.time != null) sky.time = save.time; sky.envAge = 1e9; heartsHud(); clamHud(); familyHud(); screen(null); show('hud'); state = 'play'; input.enable(true); input.look.idle = 0; writeSave();
-  if (!save.played) speak(save.name, 'Everyone\'s gone! I can follow their scent, though. The red marks on my map must be them.');
+  if (!save.played) speak(save.name, 'Everyone\'s gone! I can follow their scent, though. The red marks on my map must be them. Golden lights will show me where they are.');
+  else if (FAMILY.some(f => f.status === 'with')) alertMsg('Follow the green light to take everyone home.');
 }
 function applyCoat(id) { const c = COATS.find(q => q.id === id) ?? COATS[0]; hero.setCoat(c); opts.coat = c.id; for (const b of $('coats').children) b.setAttribute('aria-checked', b.dataset.id === c.id); }
 function pause(force) {
@@ -318,6 +347,7 @@ function pause(force) {
 }
 function toTitle() { state = 'title'; show('hud', false); screen('title'); Snd.suspend(false); goHome(); sky.time = 0.315; sky.envAge = 1e9; $('play').textContent = 'Begin the journey'; }
 function menus() {
+  $('speech').onclick = nextSpeech; addEventListener('keydown', e => { if (e.code === 'Enter' && state === 'play' && speechT > 0) nextSpeech(); });
   $('name').value = opts.name ?? '';
   COATS.forEach(c => { const b = document.createElement('button'), i = document.createElement('i'); b.type = 'button'; b.dataset.id = c.id; b.setAttribute('role', 'radio'); i.style.background = `linear-gradient(135deg,${c.back} 50%,${c.belly} 50%)`; b.append(i, c.name); b.onclick = () => { applyCoat(c.id); Snd.fx.click(); }; $('coats').append(b); });
   applyCoat(opts.coat ?? 'brown');
