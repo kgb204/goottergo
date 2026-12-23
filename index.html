@@ -2,123 +2,67 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <!-- frame-ancestors is intentionally omitted: it is ignored in a <meta> CSP
-       (only valid as an HTTP header, which GitHub Pages can't set), so including
-       it did nothing but log a console warning. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'none'; object-src 'none';" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Go Otter Go! – Find Your Family</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Go Otter Go! – The Lost Family</title>
+  <meta name="description" content="Explore an open 3D archipelago as a little otter and bring your family home." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%A6%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=15" />
+  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="modulepreload" href="vendor/three.bundle.min.js?v=5" />
 </head>
 <body>
-  <div id="container">
+  <canvas id="view" aria-label="Game view"></canvas>
 
-    <div id="game-wrapper">
-      <canvas id="gameCanvas" width="800" height="480"></canvas>
-
-      <!-- HUD -->
-      <div id="hud">
-        <div id="hud-left">
-          <span class="hud-icon">🦦</span>
-          <span id="lives-pip"></span>
-        </div>
-        <div id="hud-center">
-          <span class="hud-label">Clams</span>
-          <span id="clam-count">0</span>
-        </div>
-        <div id="hud-right">
-          <span class="hud-label">Level</span>
-          <span id="level-num">1</span>
-        </div>
-        <div id="hud-hs">
-          <span id="high-score">Best: 0 🦪</span>
-        </div>
-      </div>
-
-      <!-- Message ribbon -->
-      <div id="message-ribbon" class="hidden"></div>
-
-      <!-- Overlay screens -->
-      <div id="overlay">
-
-        <div id="start-screen" class="panel">
-          <div class="otter-emoji">🦦</div>
-          <h1>Go Otter Go!</h1>
-          <p class="tagline">A lost little otter searching for family…</p>
-          <div class="name-input-row">
-            <label for="otter-name">Name your otter:</label>
-            <input type="text" id="otter-name" maxlength="16" placeholder="Otto" autocomplete="off" />
-          </div>
-          <div class="otter-type-row">
-            <span class="otter-type-label">Choose your otter:</span>
-            <div id="otter-type-swatches"></div>
-          </div>
-          <div class="controls-box">
-            <div class="ctrl-row desktop-only"><kbd>← →</kbd> or <kbd>A D</kbd> Run &amp; swim</div>
-            <div class="ctrl-row desktop-only"><kbd>↑</kbd> <kbd>W</kbd> or <kbd>Space</kbd> Jump / swim up</div>
-            <div class="ctrl-row mobile-only">Use the buttons below to move &amp; jump</div>
-            <div class="ctrl-row">Collect <strong>clams</strong> · Avoid <strong>predators</strong></div>
-            <div class="ctrl-row">Reach the <strong>otter family</strong> to win!</div>
-          </div>
-          <button id="start-btn">Begin the Journey</button>
-          <a id="v2-link" href="v2/">Try version 2: the 3D open world</a>
-        </div>
-
-        <div id="gameover-screen" class="panel hidden">
-          <div class="otter-emoji">😢</div>
-          <h2>Oh no…</h2>
-          <p><span id="gameover-name">The little otter</span> couldn't make it home.</p>
-          <p class="score-line">Clams collected: <span id="final-clams">0</span></p>
-          <button id="restart-btn">Try Again</button>
-        </div>
-
-        <div id="win-screen" class="panel hidden">
-          <div class="otter-emoji">🥰</div>
-          <h2>Family Reunited!</h2>
-          <p><span id="win-name">The otter</span> found everyone safe and warm.</p>
-          <p class="score-line">Clams collected: <span id="win-clams">0</span></p>
-          <button id="next-btn">Next Level</button>
-        </div>
-
-        <div id="levelup-screen" class="panel hidden">
-          <div class="otter-emoji">✨</div>
-          <h2>Level <span id="next-level-num">2</span></h2>
-          <p>Keep going, little otter…</p>
-          <div id="countdown">3</div>
-        </div>
-
-        <div id="hat-shop" class="panel hidden">
-          <h2>🎩 Hat Shop</h2>
-          <p class="shop-clams">You have <strong><span id="shop-clam-count">0</span> 🦪</strong> clams</p>
-          <div id="hat-grid"></div>
-          <button id="shop-done-btn">Keep Swimming →</button>
-        </div>
-
-      </div>
-
-      <!-- Fullscreen button (touch devices only) -->
-      <button id="btn-fullscreen" aria-label="Fullscreen">&#x26F6;</button>
-
-      <!-- On-screen touch controls -->
-      <div id="touch-controls">
-        <div id="touch-dpad">
-          <button id="btn-left"  class="touch-btn" aria-label="Left">&#9664;</button>
-          <button id="btn-right" class="touch-btn" aria-label="Right">&#9654;</button>
-        </div>
-        <div id="touch-action">
-          <button id="btn-up"   class="touch-btn" aria-label="Jump">&#9650;</button>
-          <button id="btn-down" class="touch-btn" aria-label="Dive">&#9660;</button>
-        </div>
-      </div>
-
+  <div id="hud" class="hidden">
+    <div id="stats">
+      <div id="hearts" aria-label="Hearts"></div>
+      <div id="clams"><span id="clam-n">0</span><small id="clam-t"></small></div>
+      <div id="breath" class="hidden" aria-label="Breath"><i></i></div>
     </div>
-
+    <div id="family" aria-label="Family found"></div>
+    <canvas id="map" width="336" height="336" aria-label="Map"></canvas>
+    <div id="homeward" class="hidden"><svg id="home-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg><span><b>Home</b> <span id="home-far"></span></span></div>
+    <button id="pause-btn" aria-label="Pause">II</button>
+    <div id="alert" role="status"></div>
+    <div id="speech" class="hidden"><div role="status"><b></b><p></p></div><small><span class="for-keys">Press Enter to close</span><span class="for-touch">Tap to close</span></small></div>
+    <div id="stick"><div id="nub"></div></div>
+    <div id="pads">
+      <button data-key="run">Run</button><button data-key="dive">Dive</button><button data-key="jump" class="big">Jump</button>
+    </div>
   </div>
 
-  <script src="pixi.min.js"></script>
-  <script src="pixi-unsafe-eval.min.js"></script>
-  <script src="game.js?v=13"></script>
-  <script src="fx.js?v=13"></script>
+  <main id="screens">
+    <section id="loading"><h1>Go Otter Go!<em>The Lost Family</em></h1><div id="bar"><i></i></div><p id="load-text">Raising the islands</p></section>
+
+    <section id="title" class="hidden">
+      <h1>Go Otter Go!<em>The Lost Family</em></h1>
+      <p>A storm scattered your family across the islands. Swim, dive and run to find all five, then lead them home.</p>
+      <label class="row">Name <input type="text" id="name" maxlength="16" placeholder="Otto" autocomplete="off" /></label>
+      <div class="row" id="coats" role="radiogroup" aria-label="Coat"></div>
+      <div class="row buttons"><button id="play" class="primary">Begin the journey</button><button id="resume-save" class="hidden">Continue</button></div>
+      <dl class="keys desk"><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look around</dd><dt>Space</dt><dd>Jump, swim up</dd><dt>C</dt><dd>Dive</dd><dt>Shift</dt><dd>Run, swim fast</dd><dt>Esc</dt><dd>Pause</dd></dl>
+      <p class="keys mob">Drag on the left to move and on the right to look around.</p>
+      <p class="small"><a href="original/">Play the original game</a></p>
+    </section>
+
+    <section id="paused" class="hidden">
+      <h2>Paused</h2>
+      <label class="row">Graphics <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label class="row">Music <input type="range" id="v-music" min="0" max="1" step="0.05" /></label>
+      <label class="row">Sounds <input type="range" id="v-sfx" min="0" max="1" step="0.05" /></label>
+      <label class="row">Look speed <input type="range" id="v-sens" min="0.3" max="2.5" step="0.1" /></label>
+      <div class="row buttons"><button id="unpause" class="primary">Keep playing</button><button id="quit">Quit to title</button></div>
+    </section>
+
+    <section id="won" class="hidden">
+      <h2>Everyone is home!</h2>
+      <p id="won-text"></p>
+      <div class="row buttons"><button id="roam" class="primary">Keep exploring</button><button id="again">Start a new journey</button></div>
+    </section>
+
+    <section id="broken" class="hidden"><h2>This device can't show the 3D world</h2><p>This game needs WebGL 2, which isn't available in this browser. The original game works everywhere.</p><p><a href="original/">Play the original game</a></p></section>
+  </main>
+
+  <script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

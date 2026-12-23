@@ -1,10 +1,11 @@
-// Predators and wildlife: sharks, eagles, crabs, gulls and fish.
-import * as T from '../vendor/three.bundle.min.js?v=4';
-import { U, patch } from './shared.js?v=4';
-import { CAUSTIC_GLSL } from './terrain.js?v=4';
-import { sculpt, loft, blade, paint } from './sculpt.js?v=4';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=4';
-import * as W from './world.js?v=4';
+// Predators and wildlife: sharks, eagles, crabs, gulls and fish (beasts.js has the big ones).
+import * as T from '../vendor/three.bundle.min.js?v=5';
+import { U, patch } from './shared.js?v=5';
+import { CAUSTIC_GLSL } from './terrain.js?v=5';
+import { sculpt, loft, blade, paint } from './sculpt.js?v=5';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=5';
+import * as W from './world.js?v=5';
+import { BigAnimals } from './beasts.js?v=5';
 
 const merge = gs => T.mergeGeometries(gs.map(g => { const h = g.index ? g : T.mergeVertices(g); for (const k of Object.keys(h.attributes)) if (!['position', 'normal', 'color', 'aLeg'].includes(k)) h.deleteAttribute(k); return h; }));
 const flat = (g, r, gg, b) => paint(g, () => [r, gg, b]);
@@ -106,6 +107,7 @@ export class Wildlife {
     this.scene = scene; this.t = 0;
     const cast = (m, s = true) => { m.castShadow = s; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; };
 
+    this.big = new BigAnimals(scene);
     const sg = sharkGeo();
     this.sharks = [[-180, 300], [180, 330], [390, 20], [-410, -90], [120, -390]].map(([x, z], i) => {
       const u = { uPhase: { value: i }, uAmp: { value: 0.085 } }, m = cast(new T.Mesh(sg, swimMaterial(u, { k: 1.15, len: 2, rough: 0.42, key: 'shark' })));
@@ -146,44 +148,47 @@ export class Wildlife {
 
   // `p` is the player state; returns nothing, calls hooks.hit(kind) / hooks.stomp(crab)
   update(dt, p, hooks) {
-    this.t += dt; const t = this.t, D = damp;
+    this.t += dt; const t = this.t, D = damp, pod = this.big.pod;
+    // Only one animal may go after the player at a time, and none for a while after a knock
+    const busy = p.calm || this.big.hunting || this.sharks.some(s => s.state === 'hunt') || this.eagles.some(e => e.state === 'aim' || e.state === 'dive');
+    this.big.update(dt, p, hooks, busy);
     // ── Sharks hunt over deep water but won't enter kelp or shallows
     for (const s of this.sharks) {
       const dx = p.x - s.x, dz = p.z - s.z, dy = p.y - s.y, d = Math.hypot(dx, dz);
-      const exposed = p.swim && p.depth > 5.5 && !p.kelp && !p.safe;
+      const scared = Math.hypot(pod.x - s.x, pod.z - s.z) < 60, exposed = p.swim && p.depth > 5.5 && !p.kelp && !p.safe && !p.calm && !scared && Math.hypot(pod.x - p.x, pod.z - p.z) > 45;   // sharks keep away from orcas
       s.rest -= dt;
-      if (s.state === 'cruise' && exposed && d < 46 && s.rest < 0) { s.state = 'hunt'; hooks.warn('shark'); }
-      if (s.state === 'hunt' && (!exposed || d > 75)) { s.state = 'cruise'; s.rest = 5; }
+      if (s.state === 'cruise' && exposed && !busy && d < 34 && s.rest < 0) { s.state = 'hunt'; s.tm = 14; hooks.warn('shark'); }
+      if (s.state === 'hunt' && (!exposed || d > 55 || (s.tm -= dt) < 0)) { s.state = 'cruise'; s.rest = 22; }
       let tx, ty, tz, sp;
-      if (s.state === 'hunt') { tx = p.x; tz = p.z; ty = Math.min(p.y - 0.1, -0.55); sp = d > 14 ? 8.6 : 7.2; }
-      else { s.a += dt * 0.06; tx = s.home[0] + Math.cos(s.a) * 55; tz = s.home[1] + Math.sin(s.a * 1.3) * 55; ty = -2.2 + Math.sin(s.a * 5) * 1.6; sp = s.rest > 3 ? 7 : 2.6; }
+      if (s.state === 'hunt') { tx = p.x; tz = p.z; ty = Math.min(p.y - 0.1, -0.55); sp = d > 14 ? 6.4 : 5.3; }
+      else { s.a += dt * 0.06; tx = s.home[0] + Math.cos(s.a) * 55; tz = s.home[1] + Math.sin(s.a * 1.3) * 55; ty = -2.2 + Math.sin(s.a * 5) * 1.6; sp = s.rest > 16 ? 6 : 2.6; if (scared) { tx = s.x * 2 - pod.x; tz = s.z * 2 - pod.z; sp = 5; } }
       const want = Math.atan2(tx - s.x, tz - s.z), turn = clamp(angDiff(want, s.yaw), -1, 1) * (s.state === 'hunt' ? 1.5 : 0.7);
       s.yaw += turn * dt; s.speed += (sp - s.speed) * D(1.5, dt);
       let nx = s.x + Math.sin(s.yaw) * s.speed * dt, nz = s.z + Math.cos(s.yaw) * s.speed * dt;
-      if (W.heightAt(nx, nz) > -4) { s.yaw += dt * 2.2 * (turn >= 0 ? 1 : -1); s.speed *= 0.97; if (s.state === 'hunt') { s.state = 'cruise'; s.rest = 6; } if (W.heightAt(nx, nz) > -3.2) { nx = s.x; nz = s.z; } }
+      if (W.heightAt(nx, nz) > -4) { s.yaw += dt * 2.2 * (turn >= 0 ? 1 : -1); s.speed *= 0.97; if (s.state === 'hunt') { s.state = 'cruise'; s.rest = 15; } if (W.heightAt(nx, nz) > -3.2) { nx = s.x; nz = s.z; } }
       s.x = nx; s.z = nz; const vy = clamp(ty - s.y, -2, 2) * 1.2; s.y = Math.max(s.y + vy * dt, W.heightAt(nx, nz) + 0.7);
       s.u.uPhase.value += dt * (2.2 + s.speed * 0.95); s.pitch += (-vy * 0.12 - s.pitch) * D(3, dt);
       s.m.position.set(s.x, s.y, s.z); s.m.rotation.set(s.pitch, s.yaw, -turn * 0.25); s.m.visible = Math.hypot(s.x - p.cx, s.z - p.cz) < 170;
       const hx = s.x + Math.sin(s.yaw) * 1.7, hz = s.z + Math.cos(s.yaw) * 1.7;
-      if (s.state === 'hunt' && Math.hypot(p.x - hx, p.z - hz) < 1.15 && Math.abs(dy) < 1.3) { if (hooks.hit('shark', s.x, s.z)) { s.state = 'cruise'; s.rest = 9; } }
+      if (s.state === 'hunt' && Math.hypot(p.x - hx, p.z - hz) < 1.15 && Math.abs(dy) < 1.3) { if (hooks.hit('shark', s.x, s.z)) { s.state = 'cruise'; s.rest = 30; } }
     }
 
     // ── Eagles circle, then stoop on otters caught in the open
     for (const e of this.eagles) {
       e.cool -= dt; const px = e.x, py = e.y, pz = e.z, gy = Math.max(0, W.heightAt(e.home[0], e.home[1]));
-      const open = !p.safe && !p.dive && !p.cover && p.day;
+      const open = !p.safe && !p.dive && !p.cover && p.day && !p.calm;
       if (e.state === 'circle') {
         e.a += dt * 0.27; const rx = e.home[0] + Math.cos(e.a) * 34, rz = e.home[1] + Math.sin(e.a) * 34, ry = gy + 24 + Math.sin(e.a * 0.7) * 4, k = D(0.9, dt);
         e.x += (rx - e.x) * k; e.z += (rz - e.z) * k; e.y += (ry - e.y) * k;
-        if (open && e.cool < 0 && Math.hypot(p.x - e.x, p.z - e.z) < 52) { e.state = 'aim'; e.tm = 1.5; hooks.warn('eagle'); }
+        if (open && !busy && e.cool < 0 && Math.hypot(p.x - e.x, p.z - e.z) < 52) { e.state = 'aim'; e.tm = 1.5; hooks.warn('eagle'); }
       } else if (e.state === 'aim') {
         e.tm -= dt; const k = D(1.1, dt); e.a += dt * 0.27; e.x += (p.x + Math.cos(e.a) * 20 - e.x) * k; e.z += (p.z + Math.sin(e.a) * 20 - e.z) * k; e.y += (p.y + 17 - e.y) * k;
         if (!open) { e.state = 'circle'; e.cool = 5; } else if (e.tm < 0) { e.state = 'dive'; e.tm = 0; e.tx = p.x + p.vx * 0.85; e.tz = p.z + p.vz * 0.85; e.ty = p.y + 0.25; }
       } else if (e.state === 'dive') {
         e.tm += dt; if (e.tm < 0.55) { e.tx += (p.x + p.vx * 0.5 - e.tx) * D(4, dt); e.tz += (p.z + p.vz * 0.5 - e.tz) * D(4, dt); e.ty = p.y + 0.25; }
         P.set(e.tx - e.x, e.ty - e.y, e.tz - e.z); const L = P.length(); P.multiplyScalar(Math.min(17 * dt / (L || 1), 1)); e.x += P.x; e.y += P.y; e.z += P.z;
-        if (Math.hypot(p.x - e.x, p.y + 0.2 - e.y, p.z - e.z) < 0.95 && !p.dive) { hooks.hit('eagle', e.x - P.x * 9, e.z - P.z * 9); e.state = 'climb'; e.cool = 16; }
-        else if (L < 0.7) { e.state = 'climb'; e.cool = 11; }
+        if (Math.hypot(p.x - e.x, p.y + 0.2 - e.y, p.z - e.z) < 0.95 && !p.dive) { hooks.hit('eagle', e.x - P.x * 9, e.z - P.z * 9); e.state = 'climb'; e.cool = 40; }
+        else if (L < 0.7) { e.state = 'climb'; e.cool = 25; }
         e.v.set(P.x, 0, P.z).normalize();
       } else { e.x += e.v.x * 11 * dt; e.z += e.v.z * 11 * dt; e.y += 7.5 * dt; if (e.y > gy + 24) e.state = 'circle'; }
       const vx = (e.x - px) / dt, vy = (e.y - py) / dt, vz = (e.z - pz) / dt, hs = Math.hypot(vx, vz);

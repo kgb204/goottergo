@@ -1,7 +1,7 @@
 // Sky dome, day/night cycle, sun/moon light and image-based ambient light.
-import * as T from '../vendor/three.bundle.min.js?v=4';
-import { U, SKY_GLSL, CLOUD_GLSL } from './shared.js?v=4';
-import { clamp, lerp, smooth } from './noise.js?v=4';
+import * as T from '../vendor/three.bundle.min.js?v=5';
+import { U, SKY_GLSL, CLOUD_GLSL } from './shared.js?v=5';
+import { clamp, lerp, smooth } from './noise.js?v=5';
 
 // Keyframes by sun elevation (sine): colours are linear light
 const KEYS = [
