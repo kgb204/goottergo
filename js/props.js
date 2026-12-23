@@ -1,9 +1,9 @@
 // Landmarks (lighthouse, shipwreck, pier, home holt), clams and particles.
-import * as T from '../vendor/three.bundle.min.js?v=8';
-import { U, patch } from './shared.js?v=8';
-import { Builder, V, solidMaterial, lay } from './flora.js?v=8';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth } from './noise.js?v=8';
-import * as W from './world.js?v=8';
+import * as T from '../vendor/three.bundle.min.js?v=9';
+import { U, patch } from './shared.js?v=9';
+import { Builder, V, solidMaterial, lay } from './flora.js?v=9';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth } from './noise.js?v=9';
+import * as W from './world.js?v=9';
 
 export class Props {
   constructor(scene, water, tex, flora) {
@@ -11,12 +11,13 @@ export class Props {
     const wood = solidMaterial(tex, 'wood', { uv: true, scale: 1, bump: 0.8 }), woodBox = solidMaterial(tex, 'wood', { scale: 0.55, bump: 0.7 }), grey = solidMaterial(tex, 'wood', { scale: 0.5, tint: [0.55, 0.52, 0.5], bump: 1 });
     wood.side = T.DoubleSide;
     const add = (g, m, x = 0, y = 0, z = 0, ry = 0, sh = true) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = o.receiveShadow = sh; scene.add(o); return o; };
-    this.lamps = [];
+    this.lamps = []; this.lanterns = [];
     const glow = (x, y, z, size, col) => {
       const m = new T.Mesh(new T.PlaneGeometry(1, 1), fxMaterial(water, col, 'glow')); m.position.set(x, y, z); m.scale.setScalar(size); m.renderOrder = 5; water.scene.add(m);
       m.onBeforeRender = (r, s, cam) => { m.quaternion.copy(cam.quaternion); m.updateMatrixWorld(); m.modelViewMatrix.multiplyMatrices(cam.matrixWorldInverse, m.matrixWorld); };
       this.lamps.push(m); return m;
     };
+    this.glow = glow;
 
     // ── Lighthouse
     {
@@ -105,7 +106,7 @@ export class Props {
 
   update(dt, cam) {
     const n = U.uNight.value, on = smooth(0.05, 0.5, n) ;
-    this.lensMat.emissiveIntensity = on * 9; this.lanternMat.emissiveIntensity = on * 6; this.beam.rotation.y += dt * 0.55; this.beam.visible = on > 0.01;
+    this.lensMat.emissiveIntensity = on * 9; this.lanternMat.emissiveIntensity = on * 6; for (const m of this.lanterns) m.emissiveIntensity = on * 2.2; this.beam.rotation.y += dt * 0.55; this.beam.visible = on > 0.01;
     this.beam.children.forEach(b => { b.material.uniforms.uI.value = on * 0.16; });
     for (const l of this.lamps) { l.visible = on > 0.01; l.material.uniforms.uI.value = on * 0.8; }
   }

@@ -7,8 +7,8 @@
   <title>Go Otter Go! – The Lost Family</title>
   <meta name="description" content="Explore an open 3D archipelago as a little otter and bring your family home." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%A6%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=8" />
-  <link rel="modulepreload" href="vendor/three.bundle.min.js?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="modulepreload" href="vendor/three.bundle.min.js?v=9" />
 </head>
 <body>
   <canvas id="view" aria-label="Game view"></canvas>
@@ -19,9 +19,11 @@
       <div id="clams"><span id="clam-n">0</span><small id="clam-t"></small></div>
       <div id="breath" class="hidden" aria-label="Breath"><i></i></div>
     </div>
+    <div id="bag" aria-label="Bag"></div>
+    <button id="act" class="hidden"><kbd>E</kbd><span id="act-text"></span></button>
     <div id="family" aria-label="Family found"></div>
     <canvas id="map" width="336" height="336" aria-label="Map"></canvas>
-    <div id="homeward" class="hidden"><svg id="home-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg><span><b>Home</b> <span id="home-far"></span></span></div>
+    <div id="homeward" class="hidden"><svg id="home-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg><span><b id="home-name">Home</b> <span id="home-far"></span></span></div>
     <button id="pause-btn" aria-label="Pause">II</button>
     <div id="alert" role="status"></div>
     <div id="speech" class="hidden"><div role="status"><b></b><p></p></div><small><span class="for-keys">Press Enter to close</span><span class="for-touch">Tap to close</span></small></div>
@@ -40,7 +42,7 @@
       <label class="row">Name <input type="text" id="name" maxlength="16" placeholder="Otto" autocomplete="off" /></label>
       <div class="row" id="coats" role="radiogroup" aria-label="Coat"></div>
       <div class="row buttons"><button id="play" class="primary">Begin the journey</button><button id="resume-save" class="hidden">Continue</button></div>
-      <dl class="keys desk"><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look around</dd><dt>Space</dt><dd>Jump, swim up</dd><dt>C</dt><dd>Dive</dd><dt>Shift</dt><dd>Run, swim fast</dd><dt>Esc</dt><dd>Pause</dd></dl>
+      <dl class="keys desk"><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look around</dd><dt>Space</dt><dd>Jump, swim up</dd><dt>C</dt><dd>Dive</dd><dt>Shift</dt><dd>Run, swim fast</dd><dt>E</dt><dd>Talk, shop, dig</dd><dt>1 to 4</dt><dd>Use your bag</dd><dt>Esc</dt><dd>Pause</dd></dl>
       <p class="keys mob">Drag on the left to move and on the right to look around.</p>
       <p class="small"><a href="original/">Play the original game</a></p>
     </section>
@@ -51,7 +53,20 @@
       <label class="row">Music <input type="range" id="v-music" min="0" max="1" step="0.05" /></label>
       <label class="row">Sounds <input type="range" id="v-sfx" min="0" max="1" step="0.05" /></label>
       <label class="row">Look speed <input type="range" id="v-sens" min="0.3" max="2.5" step="0.1" /></label>
-      <div class="row buttons"><button id="unpause" class="primary">Keep playing</button><button id="quit">Quit to title</button></div>
+      <div class="row buttons"><button id="unpause" class="primary">Keep playing</button><button id="stop-game" class="hidden">Stop this game</button><button id="quit">Quit to title</button></div>
+    </section>
+
+    <section id="shop" class="hidden">
+      <header><div><h2>The Clam Shack</h2><p id="shop-say" role="status"></p></div><strong id="shop-purse"></strong><button id="shop-close" class="primary">Back to the beach</button></header>
+      <div id="shop-list"></div>
+    </section>
+
+    <section id="ask" class="hidden">
+      <p id="ask-stars" aria-hidden="true"></p>
+      <h2><span id="ask-what"></span></h2>
+      <p class="said"><b id="ask-who"></b><span id="ask-text"></span></p>
+      <p id="ask-pay"></p>
+      <div class="row buttons"><button id="ask-yes" class="primary">Let's play!</button><button id="ask-no">Not now</button></div>
     </section>
 
     <section id="won" class="hidden">
@@ -63,6 +78,6 @@
     <section id="broken" class="hidden"><h2>This device can't show the 3D world</h2><p>This game needs WebGL 2, which isn't available in this browser. The original game works everywhere.</p><p><a href="original/">Play the original game</a></p></section>
   </main>
 
-  <script type="module" src="js/main.js?v=8"></script>
+  <script type="module" src="js/main.js?v=9"></script>
 </body>
 </html>
