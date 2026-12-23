@@ -1,19 +1,19 @@
 // Go Otter Go! 2 — game loop, player, family, camera and interface.
-import * as T from '../vendor/three.bundle.min.js?v=2';
-import { U, waveAt } from './shared.js?v=2';
-import * as W from './world.js?v=2';
-import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=2';
-import { bakeTextures, paintFoliage } from './textures.js?v=2';
-import { Sky } from './sky.js?v=2';
-import { Terrain, dataTextures } from './terrain.js?v=2';
-import { Water } from './water.js?v=2';
-import { Pipeline, QUALITY } from './render.js?v=2';
-import { Flora } from './flora.js?v=2';
-import { Props, Clams, Particles } from './props.js?v=2';
-import { Wildlife } from './animals.js?v=2';
-import { Otter, COATS } from './otter.js?v=2';
-import { Input } from './input.js?v=2';
-import * as Snd from './audio.js?v=2';
+import * as T from '../vendor/three.bundle.min.js?v=3';
+import { U, waveAt } from './shared.js?v=3';
+import * as W from './world.js?v=3';
+import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=3';
+import { bakeTextures, paintFoliage } from './textures.js?v=3';
+import { Sky } from './sky.js?v=3';
+import { Terrain, dataTextures } from './terrain.js?v=3';
+import { Water } from './water.js?v=3';
+import { Pipeline, QUALITY } from './render.js?v=3';
+import { Flora } from './flora.js?v=3';
+import { Beacon, Props, Clams, Particles } from './props.js?v=3';
+import { Wildlife } from './animals.js?v=3';
+import { Otter, COATS } from './otter.js?v=3';
+import { Input } from './input.js?v=3';
+import * as Snd from './audio.js?v=3';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
@@ -39,7 +39,7 @@ function buildFamily() {
   const spots = { mum: [p.pond.x, p.pond.z, 'float'], dad: [p.kelp.x + 6, p.kelp.z - 4, 'float'], willow: [props.sisterSpot.x, props.sisterSpot.z, 'sit'], finn: [props.brotherSpot.x, props.brotherSpot.z, 'sit'], grandpa: [p.stacks.x, p.stacks.z, 'sit'] };
   FAMILY.forEach((f, i) => {
     f.o = new Otter(scene, { coat: COATS[f.coat], size: f.size, headScale: f.size < 0.85 ? 1.12 : 1 });
-    [f.x, f.z, f.pose] = spots[f.id]; f.lost = { x: f.x, z: f.z }; f.yaw = i; f.status = 'lost'; f.speed = 0; f.y = W.surfaceAt(f.x, f.z);
+    [f.x, f.z, f.pose] = spots[f.id]; f.lost = { x: f.x, z: f.z }; f.yaw = i; f.status = 'lost'; f.speed = 0; f.y = W.surfaceAt(f.x, f.z); f.beacon = new Beacon(water);
     const a = -0.35 + i * 0.5; f.nest = { x: props.den.x + Math.sin(a) * 3.1, z: props.den.z + Math.cos(a) * 3.1, yaw: a + 0.2 };
   });
 }
@@ -148,10 +148,12 @@ function poseHero(dt) {
 function updateFamily(dt) {
   const line = FAMILY.filter(f => f.status === 'with');
   for (const f of FAMILY) {
-    const o = f.o; let s = { speed: 0 }; const wl = waterAt(f.x, f.z);
+    const o = f.o; let s = { speed: 0 }; f.beacon.update(dt, f.x, f.y, f.z, Math.hypot(P.x - f.x, P.z - f.z), f.status === 'lost' && state === 'play'); const wl = waterAt(f.x, f.z);
     if (f.status === 'lost') {
       const d = Math.hypot(P.x - f.x, P.z - f.z); if (d < 14) f.yaw += angDiff(Math.atan2(P.x - f.x, P.z - f.z), f.yaw) * damp(2, dt);
       if (f.pose === 'float') { f.y = wl - 0.21 * f.size - 0.04; s = { speed: 0, swim: 1, float: 1, wet: 1 }; } else { f.y = W.surfaceAt(f.x, f.z); s = { speed: 0, sit: 1 }; }
+      if (d > 3 && d < 60 && Math.random() < dt * 5) parts.add({ x: f.x + (Math.random() - 0.5) * 0.7, y: f.y + 0.7, z: f.z + (Math.random() - 0.5) * 0.7, vy: 1.3 + Math.random() * 0.5, life: 3, size: clamp(d * 0.011, 0.12, 0.75), kind: 2, r: 1.6, gr: 1.0, b: 0.25 });
+      if (state === 'play' && d < 32 && !f.near) { f.near = true; alertMsg(`${f.name} is close by! Look for the golden light.`); } else if (d > 60) f.near = false;
       if (d < 30 && Math.random() < dt * 0.22) Snd.fx.squeak(1.2 - f.size * 0.3);
       if (state === 'play' && d < 2.7 && Math.abs(P.y - f.y) < 2.4) foundFamily(f);
     } else if (f.status === 'with') {

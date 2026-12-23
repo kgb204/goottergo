@@ -1,6 +1,6 @@
 // Frame pipeline: opaque scene → water (reads scene colour + depth) → bloom → grade.
-import * as T from '../vendor/three.bundle.min.js?v=2';
-import { U } from './shared.js?v=2';
+import * as T from '../vendor/three.bundle.min.js?v=3';
+import { U } from './shared.js?v=3';
 
 const FS_VS = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 
