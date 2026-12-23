@@ -1,7 +1,7 @@
 // The sea: shares its waves with the physics, refracts and absorbs whatever is
 // below it, and reflects the scene (screen-space rays, falling back to the sky).
-import * as T from '../vendor/three.bundle.min.js?v=4';
-import { U, SKY_GLSL, CLOUD_GLSL, WAVE_GLSL } from './shared.js?v=4';
+import * as T from '../vendor/three.bundle.min.js?v=5';
+import { U, SKY_GLSL, CLOUD_GLSL, WAVE_GLSL } from './shared.js?v=5';
 
 function radialGrid() {
   const rings = 130, seg = 160, pos = new Float32Array((rings * seg + 1) * 3), idx = [];
