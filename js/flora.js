@@ -1,9 +1,9 @@
 // Trees, rocks, grass, ferns, flowers, kelp and driftwood.
-import * as T from '../vendor/three.bundle.min.js?v=5';
-import { U, patch } from './shared.js?v=5';
-import { CAUSTIC_GLSL } from './terrain.js?v=5';
-import { mkRng, noise3, noise2, clamp, smooth } from './noise.js?v=5';
-import * as W from './world.js?v=5';
+import * as T from '../vendor/three.bundle.min.js?v=6';
+import { U, patch } from './shared.js?v=6';
+import { CAUSTIC_GLSL } from './terrain.js?v=6';
+import { mkRng, noise3, noise2, clamp, smooth } from './noise.js?v=6';
+import * as W from './world.js?v=6';
 
 const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S = new T.Vector3();
 

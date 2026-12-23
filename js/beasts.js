@@ -1,12 +1,12 @@
 // The big animals: a friendly orca pod, brown bears and a wolf pack. They are here to be
-// seen more than feared: orcas never hurt anyone, a bear only minds being crowded, and
-// wolves lose interest in anyone who runs, swims or heads home.
-import * as T from '../vendor/three.bundle.min.js?v=5';
-import { U, patch } from './shared.js?v=5';
-import { sculpt, loft, blade, paint } from './sculpt.js?v=5';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=5';
-import * as W from './world.js?v=5';
-import { CAUSTIC_GLSL } from './terrain.js?v=5';
+// respected: orcas never hurt anyone, a bear gives one warning before it charges, and wolves
+// hunt in pairs until you outrun them, swim or get home.
+import * as T from '../vendor/three.bundle.min.js?v=6';
+import { U, patch } from './shared.js?v=6';
+import { sculpt, loft, blade, paint } from './sculpt.js?v=6';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=6';
+import * as W from './world.js?v=6';
+import { CAUSTIC_GLSL } from './terrain.js?v=6';
 
 const TAU = Math.PI * 2, wrap = a => a - TAU * Math.round(a / TAU);
 const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'tail1', 'tail2', ...['L', 'R'].flatMap(s => ['arm', 'fore', 'hand', 'leg', 'shin', 'foot'].map(n => n + s))];
@@ -231,29 +231,28 @@ export class BigAnimals {
   update(dt, p, hooks, busy) {
     this.t += dt; const foot = !p.swim && !p.safe && !p.calm;
 
-    // ── Bears amble and forage. Come close and one stands up to look; only crowding it for a while makes it chase
+    // ── Bears amble and forage. Come close and one stands up to look; stay close and it charges
     for (const b of this.bears) {
       const d = Math.hypot(p.x - b.x, p.z - b.z), out = Math.hypot(b.x - b.home[0], b.z - b.home[1]); b.rest -= dt; b.tm -= dt;
       if (b.state === 'roam') {
         this.roam(b, dt, b.rest > 0 ? 1.7 : 0.95, d); b.near = 0;
-        if (foot && d < 12 && b.rest < 0 && !busy) { b.state = 'watch'; hooks.warn('bear'); }
+        if (foot && d < 14 && b.rest < 0 && !busy) { b.state = 'watch'; hooks.warn('bear'); }
       } else if (b.state === 'watch') {
-        b.speed += (0 - b.speed) * damp(4, dt); b.yaw += clamp(angDiff(Math.atan2(p.x - b.x, p.z - b.z), b.yaw) * 2, -1.6, 1.6) * dt; b.near = Math.max(0, b.near + (d < 4.5 ? dt : -dt));
-        if (!foot || d > 15) { b.state = 'roam'; b.rest = 4; b.wait = 1; } else if (b.near > 4.5 && !busy) { b.state = 'chase'; b.tm = 4; hooks.sound('bear'); }
+        b.speed += (0 - b.speed) * damp(4, dt); b.yaw += clamp(angDiff(Math.atan2(p.x - b.x, p.z - b.z), b.yaw) * 2, -1.6, 1.6) * dt; b.near = Math.max(0, b.near + (d < 8 ? dt : -dt));
+        if (!foot || d > 18) { b.state = 'roam'; b.rest = 4; b.wait = 1; } else if (b.near > 2.6 && !busy) { b.state = 'chase'; b.tm = 9; hooks.sound('bear'); }
       } else {
-        this.walk(b, dt, p.x, p.z, 4.8, 2.6); const hit = d < 1.25 * b.o.scale && Math.abs(p.y - b.y) < 1.2 && hooks.hit('bear', b.x, b.z);
-        if (hit || b.tm < 0 || !foot || out > 40) { b.state = 'roam'; b.rest = 45; b.wait = 0; b.tx = b.home[0]; b.tz = b.home[1]; }
+        this.walk(b, dt, p.x, p.z, 6.2, 3); const hit = d < 1.25 * b.o.scale && Math.abs(p.y - b.y) < 1.2 && hooks.hit('bear', b.x, b.z);
+        if (hit || b.tm < 0 || !foot || out > 60) { b.state = 'roam'; b.rest = 14; b.wait = 0; b.tx = b.home[0]; b.tz = b.home[1]; }
       }
       this.place(b, dt, p, { stand: b.state === 'watch', graze: b.state === 'roam' && b.wait > 1.2 && b.speed < 0.3, face: b.state !== 'roam' });
     }
 
-    // ── Wolves travel together. They follow at a distance, then one may dash in; the rest hang back
+    // ── Wolves travel together. They circle for a moment, then the nearest two attack together
     const k = this.pack, lead = this.wolves[0], pd = Math.min(...this.wolves.map(w => Math.hypot(p.x - w.x, p.z - w.z))), away = Math.hypot(p.x - lead.home[0], p.z - lead.home[1]); k.rest -= dt; k.tm -= dt;
-    if (k.state === 'roam' && foot && pd < 16 && away < 52 && k.rest < 0 && !busy) { k.state = 'follow'; k.tm = 10; k.lost = 0; hooks.warn('wolf'); }
-    else if (k.state !== 'roam' && (!foot || pd > 24 || away > 62)) { k.state = 'roam'; k.rest = 15; }
-    else if (k.state === 'follow' && k.tm < 0) { if (busy) k.tm = 2; else { k.state = 'chase'; k.tm = 5; k.who = this.wolves.reduce((a, w) => Math.hypot(p.x - w.x, p.z - w.z) < Math.hypot(p.x - a.x, p.z - a.z) ? w : a); } }
-    else if (k.state === 'chase' && k.tm < 0) { k.state = 'roam'; k.rest = 40; }
-    if (k.state !== 'roam' && Math.hypot(p.vx, p.vz) > 5 && (k.lost += dt) > 1.2) { k.state = 'roam'; k.rest = 40; }   // too quick for them
+    if (k.state === 'roam' && foot && pd < 24 && away < 65 && k.rest < 0 && !busy) { k.state = 'follow'; k.tm = 3.5; hooks.warn('wolf'); }
+    else if (k.state !== 'roam' && (!foot || pd > 30 || away > 85)) { k.state = 'roam'; k.rest = 12; }
+    else if (k.state === 'follow' && k.tm < 0) { if (busy) k.tm = 2; else { k.state = 'chase'; k.tm = 12; const q = w => Math.hypot(p.x - w.x, p.z - w.z); k.who = [...this.wolves].sort((a, b) => q(a) - q(b)).slice(0, 2); } }
+    else if (k.state === 'chase' && k.tm < 0) { k.state = 'roam'; k.rest = 14; }
     k.howl -= dt; if (k.howl < 0 && k.state === 'roam') { k.howl = p.day ? 70 : 32; k.sing = 4; if (Math.hypot(p.x - lead.x, p.z - lead.z) < 160) hooks.sound('wolf'); } k.sing = Math.max(0, (k.sing ?? 0) - dt);
     for (const w of this.wolves) {
       const d = Math.hypot(p.x - w.x, p.z - w.z);
@@ -261,8 +260,8 @@ export class BigAnimals {
         if (k.sing > 0) w.speed += (0 - w.speed) * damp(4, dt);
         else if (k.rest > 8) this.walk(w, dt, w.home[0], w.home[1], Math.hypot(w.x - w.home[0], w.z - w.home[1]) > 4 ? 3.6 : 0);
         else if (w === lead) this.roam(w, dt, 1.45); else { const a = w.i * 2.1, tx = lead.x + Math.cos(a) * 4.5, tz = lead.z + Math.sin(a) * 4.5, q = Math.hypot(tx - w.x, tz - w.z); if (q > 3.5) w.move = 1; if (q < 1) w.move = 0; if (w.move) this.walk(w, dt, tx, tz, q > 9 ? 3 : 1.6); else w.speed += (0 - w.speed) * damp(4, dt); }
-      } else if (k.state === 'chase' && w === k.who) {
-        this.walk(w, dt, p.x, p.z, 4.6, 3); if (d < 0.95 && Math.abs(p.y - w.y) < 1 && hooks.hit('wolf', w.x, w.z)) { k.state = 'roam'; k.rest = 60; }
+      } else if (k.state === 'chase' && k.who.includes(w)) {
+        this.walk(w, dt, p.x, p.z, 6.4, 3.4); if (d < 0.95 && Math.abs(p.y - w.y) < 1 && hooks.hit('wolf', w.x, w.z)) { k.state = 'roam'; k.rest = 14; }
       } else {
         const a = Math.atan2(w.x - p.x, w.z - p.z) + (w.i % 2 ? 0.35 : -0.35), tx = p.x + Math.sin(a) * 8, tz = p.z + Math.cos(a) * 8; if (Math.hypot(tx - w.x, tz - w.z) > 1.2) this.walk(w, dt, tx, tz, d > 11 ? 4 : 2); else w.speed += (0 - w.speed) * damp(4, dt);
         if (w.speed < 0.4) w.yaw += clamp(angDiff(Math.atan2(p.x - w.x, p.z - w.z), w.yaw) * 2, -2, 2) * dt;
