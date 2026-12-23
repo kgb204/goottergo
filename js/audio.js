@@ -96,6 +96,7 @@ export const fx = {
   bonk: () => { beep(520, 'square', 0.08, 0.07, 220); beep(780, 'triangle', 0.14, 0.12, 1100, 0.06); },
   shark: () => { for (let i = 0; i < 4; i++) beep(i % 2 ? 58 : 55, 'triangle', 0.32, 0.4, null, i * 0.38); },
   eagle: () => { beep(2600, 'sawtooth', 0.5, 0.045, 1500); beep(2350, 'sawtooth', 0.4, 0.035, 1400, 0.42); },
+  snarl: () => { burst(330, 1.6, 0.35, 0.16, 190); beep(130, 'sawtooth', 0.35, 0.06, 88); },
   chomp: () => { burst(1900, 1.5, 0.05, 0.40, 700); burst(240, 0.8, 0.22, 0.45, 80); beep(120, 'square', 0.12, 0.14, 48); },
   bear: () => { beep(82, 'sawtooth', 0.9, 0.10, 58); burst(210, 1.2, 0.85, 0.16, 110); },
   wolf: () => [0, 0.55, 1.3].forEach((d, i) => { beep(310 + i * 38, 'sine', 0.55, 0.045, 520 + i * 30, d); beep(520 + i * 30, 'sine', 1.7, 0.050, 400 + i * 25, d + 0.5); }),
