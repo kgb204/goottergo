@@ -1,9 +1,9 @@
 // The otters: one sculpted, skinned body shared by everybody, covered in shell fur,
 // with fully procedural animation for running, swimming, diving and floating.
-import * as T from '../vendor/three.bundle.min.js?v=1';
-import { U, patch } from './shared.js?v=1';
-import { sculpt } from './sculpt.js?v=1';
-import { clamp, lerp, damp, smooth } from './noise.js?v=1';
+import * as T from '../vendor/three.bundle.min.js?v=2';
+import { U, patch } from './shared.js?v=2';
+import { sculpt } from './sculpt.js?v=2';
+import { clamp, lerp, damp, smooth } from './noise.js?v=2';
 
 export const COATS = [
   { id: 'brown', name: 'Brown', back: '#64452f', belly: '#c4a27c' },
@@ -152,7 +152,19 @@ function furMaterials(coat, u) {
   return { skin, fur };
 }
 
-const _q = new T.Quaternion(), _v = new T.Vector3(), _e = new T.Euler();
+const _q = new T.Quaternion(), _v = new T.Vector3(), _e = new T.Euler(), _chest = new T.Matrix4(), _inv = new T.Matrix4();
+const TAU = Math.PI * 2, wrap = a => a - TAU * Math.round(a / TAU);
+
+// Ease into full stretch so a knee never snaps straight
+const soft = (d, max) => { const k = max * 0.91, s = max - k; return d < k ? d : k + s * (1 - Math.exp(-(d - k) / s)); };
+
+// Leg geometry, and when each paw is mid-step: diagonal pairs at a trot, front pair then
+// hind pair at a bound (each slightly staggered)
+const LEGS = [['arm', 'fore', 'hand', 'L', 0.13, 0.27], ['arm', 'fore', 'hand', 'R', 0.63, 0.36], ['leg', 'shin', 'foot', 'L', 0.63, 0.78], ['leg', 'shin', 'foot', 'R', 1.13, 0.85]].map(([up, low, paw, s, trot, bound], i) => {
+  const A = J[up + s], K = J[low + s], F = J[paw + s], P = J[PARENT[up + s]], ang = (p, q) => Math.atan2(q[2] - p[2], q[1] - p[1]), len = (p, q) => Math.hypot(q[1] - p[1], q[2] - p[2]);
+  const L1 = len(A, K), L2 = len(K, F), hind = up === 'leg';
+  return { i, hind, up: up + s, low: low + s, paw: paw + s, trot, bound, rest: F, joint: A.map((v, k) => v - P[k]), L1, L2, a1: ang(A, K), a2: ang(K, F), side: Math.sign(wrap(ang(A, K) - ang(A, F))), min: 0.07, max: (L1 + L2) * 0.995, toe: hind ? 0.10 : 0.055 };
+});
 
 export class Otter {
   constructor(scene, { coat = COATS[0], size = 1, headScale = 1 } = {}) {
@@ -177,7 +189,7 @@ export class Otter {
     const face = new T.Group(); face.position.set(-J.head[0], -J.head[1], -J.head[2]); this.b.head.add(face);
     this.eyes = [1, -1].map(s => { const e = new T.Mesh(S.eye, S.eyeMat); e.position.set(s * 0.0405, 0.3955, 0.4765); face.add(e); return e; });
     const nose = new T.Mesh(S.nose, S.noseMat); nose.position.set(0, 0.3745, 0.5245); face.add(nose, new T.Mesh(S.whisk, S.whiskMat));
-    this.t = Math.random() * 50; this.phase = 0; this.w = { swim: 0, dive: 0, float: 0, run: 0, sit: 0, dance: 0, air: 0 };
+    this.t = Math.random() * 50; this.phase = 0; this.cycle = Math.random(); this.pace = 0; this.strideLen = 1; this.paw = [1, 1, 1, 1]; this.w = { swim: 0, dive: 0, float: 0, run: 0, sit: 0, dance: 0, air: 0 };
     this.lookYaw = 0; this.lookPitch = 0; this.pitch = 0; this.roll = 0; this.blink = 2; this.shells = 20;
   }
 
@@ -191,6 +203,50 @@ export class Otter {
     this.fur.visible = n >= 4; this.fur.geometry.instanceCount = n; this.u.uShells.value = Math.max(n, 1);
   }
 
+  // Advance the stride so the ground covered per cycle always matches the real speed.
+  // Speeds and lengths are in body units (this.size scales them back up).
+  gait(dt, u, weight) {
+    this.pace += (u - this.pace) * damp(10, dt);
+    const amp = smooth(0.08, 0.7, this.pace), g = amp * weight, stride = 0.28 + 0.22 * this.pace;
+    this.strideLen = stride * this.size;
+    if (amp > 0.01) this.cycle = (this.cycle + Math.max(u, 0.25) * dt / stride) % 1;
+    if (g < 0.01) return null;
+    const bound = smooth(1.8, 3.4, this.pace);
+    return { c: this.cycle, g, stride, bound: bound * g, trot: (1 - bound) * g, mix: bound, amp };
+  }
+
+  // Put each paw on its path (planted and moving back with the ground, or lifted and
+  // swinging forward), then bend the two leg joints to reach it.
+  placePaws({ c, g, stride, mix, amp }) {
+    const b = this.b; this.tilt.updateWorldMatrix(false, false);
+    b.hips.updateMatrix(); b.spine.updateMatrix(); b.chest.updateMatrix();
+    _chest.multiplyMatrices(b.hips.matrix, b.spine.matrix).multiply(b.chest.matrix);
+    for (const l of LEGS) {
+      const M = l.hind ? b.hips.matrix : _chest, reach = (l.hind ? 0.27 : 0.23) * lerp(0.8, 1, mix) * amp;
+      const duty = clamp(reach / stride, 0.08, 0.68), at = lerp(l.trot, l.bound, mix) - duty / 2, p = (((c - at) % 1) + 1) % 1;
+      const mid = l.rest[2] + (l.hind ? 0.045 : 0.02) * mix;
+      let z, y = 0, toe = 0;
+      if (p < duty) {
+        const q = p / duty; z = reach * (0.5 - q); toe = 0.75 * smooth(0.6, 1, q) * amp;   // heel peels off last
+      } else {
+        const q = (p - duty) / (1 - duty), e = -0.30 * reach * (1 - duty) / duty * 0.5;   // follow through, reach, then pull back to meet the ground
+        const q2 = q * q, q3 = q2 * q; z = reach * (4 * q3 * -0.5 + 6 * q2 * 0.5 - 0.5) + clamp(e, -0.12, 0) * ((q3 - 2 * q2 + q) + (q3 - q2));
+        const up = Math.sin(Math.PI * Math.pow(q, 0.8)); y = (l.hind ? lerp(0.040, 0.055, mix) : lerp(0.040, 0.058, mix)) * up * amp;
+        toe = (lerp(0.75, 0, smooth(0, 0.6, q)) + 0.30 * up * (1 - q) - 0.22 * smooth(0.6, 0.9, q) * (1 - smooth(0.9, 1, q))) * amp;
+      }
+      _v.set(l.rest[0], l.rest[1] + Math.max(y, l.toe * Math.sin(Math.max(0, toe))), mid + z);
+      this.paw[l.i] = p < duty ? 1 : 0;
+      _inv.copy(M).invert(); _v.applyMatrix4(_inv);
+      // The shoulder blade glides with the paw
+      const joint = l.joint, glide = l.hind ? 0 : clamp(z * 0.28, -0.035, 0.035) * g; b[l.up].position.z = joint[2] + glide;
+      const ty = _v.y - joint[1], tz = _v.z - joint[2] - glide, D = soft(Math.max(Math.hypot(ty, tz), l.min), l.max), dir = Math.atan2(tz, ty);
+      const a = dir + l.side * Math.acos(clamp((l.L1 * l.L1 + D * D - l.L2 * l.L2) / (2 * l.L1 * D), -1, 1));
+      const ky = l.L1 * Math.cos(a), kz = l.L1 * Math.sin(a), lo = Math.atan2(D * Math.sin(dir) - kz, D * Math.cos(dir) - ky);
+      const t1 = wrap(a - l.a1), t2 = wrap(lo - l.a2 - t1), e = M.elements, lean = Math.atan2(-e[9], e[10]);
+      b[l.up].rotation.x += t1 * g; b[l.low].rotation.x += t2 * g; b[l.paw].rotation.x += (toe - lean - t1 - t2) * g;
+    }
+  }
+
   // s: { speed, swim, dive, float, air, dance, sit, pitch, roll, turn, vy, look:[yaw,pitch], wet, eat }
   animate(dt, s) {
     const w = this.w, b = this.b, k = damp(7, dt), kf = damp(3, dt);
@@ -202,9 +258,9 @@ export class Otter {
     this.turn = (this.turn ?? 0) + (clamp(s.turn ?? 0, -1, 1) - (this.turn ?? 0)) * damp(6, dt);
     this.u.uWet.value += ((s.wet ? 1 : 0) - this.u.uWet.value) * damp(s.wet ? 4 : 0.10, dt);
     const land = 1 - w.swim, run = w.run, amp = Math.min(run * 1.6, 1);
-    this.phase += dt * (w.swim > 0.5 ? 3.2 + run * 5.5 : (4.5 + run * 11.5) * (run > 0.02 ? 1 : 0)) / Math.sqrt(this.size);
+    this.phase += dt * (3.2 + run * 5.5) / Math.sqrt(this.size);
     const ph = this.phase, sn = Math.sin, cs = Math.cos;
-    const walk = land * amp * (1 - smooth(0.45, 0.8, run)), gallop = land * amp * smooth(0.45, 0.8, run), idle = land * (1 - amp);
+    const idle = land * (1 - amp);
     const breath = sn(t * 2.1) * 0.5 + 0.5;
     for (const n of NAMES) b[n].rotation.set(0, 0, 0);
     b.hips.position.copy(this.rest);
@@ -214,29 +270,20 @@ export class Otter {
     R('spine', -0.015 * breath * idle); R('chest', 0.02 * breath * idle, sn(t * 0.5) * 0.03 * idle);
     R('tail1', 0, sn(t * 0.9) * 0.16 * idle); R('tail2', 0, sn(t * 0.9 - 0.7) * 0.22 * idle); R('tail3', 0, sn(t * 0.9 - 1.4) * 0.26 * idle);
 
-    // Walk: diagonal pairs, waddling hips
-    if (walk > 0.01) {
-      const q = ph * 0.9;
-      for (const [L, sg] of [['L', 0], ['R', Math.PI]]) {
-        const f = q + sg, h = q + sg + Math.PI;
-        R('arm' + L, (-0.62 * cs(f)) * walk); R('fore' + L, (-0.75 * Math.max(0, sn(f))) * walk); R('hand' + L, (0.8 * Math.max(0, sn(f)) + 0.35 * cs(f)) * walk);
-        R('leg' + L, (-0.55 * cs(h)) * walk); R('shin' + L, (0.75 * Math.max(0, sn(h))) * walk); R('foot' + L, (-0.45 * Math.max(0, sn(h)) + 0.3 * cs(h)) * walk);
-      }
-      R('hips', 0, sn(q) * 0.13 * walk, cs(q) * 0.07 * walk); R('spine', 0, -sn(q) * 0.16 * walk); R('chest', 0, -sn(q) * 0.07 * walk, -cs(q) * 0.06 * walk); R('neck', 0, sn(q) * 0.10 * walk);
-      R('tail1', 0, -sn(q) * 0.16 * walk); R('tail2', 0, -sn(q - 0.8) * 0.24 * walk); R('tail3', 0, -sn(q - 1.6) * 0.3 * walk);
-      b.hips.position.y += Math.abs(sn(q)) * 0.010 * walk;
-    }
-    // Gallop: the bounding, arched-back run of a real otter
-    if (gallop > 0.01) {
-      const q = ph * 0.92, c = cs(q), z = sn(q);
-      R('hips', (0.26 * z - 0.05) * gallop); R('spine', -0.40 * z * gallop - 0.03 * gallop); R('chest', -0.16 * z * gallop); R('neck', (0.22 * z - 0.08) * gallop); R('head', 0.16 * z * gallop);
-      b.hips.position.y += (0.035 + 0.055 * sn(q + 0.9)) * gallop;
-      for (const [L, o] of [['L', 0], ['R', 0.35]]) {
-        const a = sn(q + 0.2 + o), h = sn(q + 3.0 + o);
-        R('arm' + L, (0.95 * a - 0.1) * gallop); R('fore' + L, -0.7 * Math.max(0, cs(q + 0.2 + o)) * gallop); R('hand' + L, 0.7 * Math.max(0, cs(q + 0.4 + o)) * gallop);
-        R('leg' + L, (0.95 * h + 0.05) * gallop); R('shin' + L, 0.8 * Math.max(0, -cs(q + 3.0 + o)) * gallop); R('foot' + L, -0.5 * h * gallop);
-      }
-      R('tail1', (0.30 * sn(q - 0.8) - 0.18) * gallop); R('tail2', 0.32 * sn(q - 1.5) * gallop); R('tail3', 0.36 * sn(q - 2.2) * gallop);
+    // Walking and bounding: the body moves here, the paws are placed at the end
+    const gait = this.gait(dt, s.speed / this.size, land * (1 - w.air) * (1 - Math.max(w.sit, w.dance)));
+    if (gait) {
+      const { c, trot, bound } = gait, zf = cs(TAU * (c - 0.13)), zh = cs(TAU * (c - 0.63));
+      // Trot: hips and shoulders swing with the legs, the spine snakes between them
+      R('hips', 0, -zh * 0.12 * trot, 0.05 * zh * trot); R('spine', 0, (zh - zf) * 0.09 * trot); R('chest', 0, -zf * 0.04 * trot, -0.05 * zh * trot); R('neck', 0, zf * 0.06 * trot);
+      R('tail1', 0, -zh * 0.14 * trot); R('tail2', 0, -cs(TAU * (c - 0.74)) * 0.22 * trot); R('tail3', 0, -cs(TAU * (c - 0.85)) * 0.28 * trot);
+      b.hips.position.y += (-0.012 + 0.006 * cs(2 * TAU * (c - 0.38))) * trot;
+      // Bound: the back arches as the hind feet swing under, and stretches out to reach with the front
+      const x = cs(TAU * (c - 0.05)) * 0.85 - 0.30, nod = sn(TAU * (c - 0.05)) * 0.035;
+      R('hips', (0.27 * x + nod) * bound); R('spine', -0.42 * x * bound); R('chest', -0.10 * x * bound); R('neck', (0.12 * x - nod * 0.6 - 0.04) * bound); R('head', (0.13 * x - nod * 0.4) * bound);
+      b.hips.position.y += (-0.004 + 0.016 * cs(2 * TAU * (c - 0.04))) * bound; b.hips.position.z -= 0.012 * x * bound;
+      // The tail streams out behind for balance, so cancel most of the hip pitch
+      R('tail1', (0.13 * cs(TAU * (c - 0.28)) + 0.06 - (0.27 * x + nod) * 0.95) * bound); R('tail2', (0.16 * cs(TAU * (c - 0.42)) + 0.02) * bound); R('tail3', (0.18 * cs(TAU * (c - 0.56)) + 0.04) * bound);
     }
     // Mid-air stretch
     if (w.air > 0.01 && w.swim < 0.9) {
@@ -253,7 +300,9 @@ export class Otter {
       for (const [L, o, sd] of [['L', 0, 1], ['R', Math.PI, -1]]) {
         const pd = sn(ph * 1.15 + o * (1 - w.dive));
         R('arm' + L, (1.05 + 0.10 * pd) * m, 0, -0.10 * sd * m); R('fore' + L, 0.25 * m); R('hand' + L, 0.55 * m);
-        R('leg' + L, (1.05 + 0.48 * pd * (0.35 + amp)) * m, 0, 0.16 * sd * m); R('shin' + L, (0.42 - 0.35 * pd) * m); R('foot' + L, (0.85 + 0.45 * cs(ph * 1.15 + o)) * m);
+        R('leg' + L, (1.05 + 0.48 * pd * (0.35 + amp)) * m, 0, 0.16 * sd * m); // Push with a flat webbed foot, then fold it away to come forward again
+        const push = cs(ph * 1.15 + o * (1 - w.dive)) * (0.35 + 0.65 * amp);
+        R('shin' + L, (0.42 - 0.34 * push - 0.10 * pd) * m); R('foot' + L, (0.70 - 0.55 * push) * m);
       }
     }
     // Floating on the back, paws on the chest — the classic otter rest
@@ -283,6 +332,8 @@ export class Otter {
     // Steering bend and gaze
     const tr = this.turn;
     R('chest', 0, tr * 0.18); R('neck', this.lookPitch * -0.35, tr * 0.16 + this.lookYaw * 0.45); R('head', this.lookPitch * -0.55, this.lookYaw * 0.5); R('spine', 0, tr * 0.12); R('tail1', 0, -tr * 0.25); R('tail2', 0, -tr * 0.3); R('tail3', 0, -tr * 0.3);
+
+    if (gait) this.placePaws(gait);
 
     this.pitch += ((s.pitch ?? 0) - this.pitch) * damp(9, dt); this.roll += ((s.roll ?? 0) - this.roll) * damp(7, dt);
     // Rolling belly-up pivots around the middle of the body
