@@ -7,8 +7,8 @@
   <title>Go Otter Go! 2 – The Lost Family</title>
   <meta name="description" content="Explore an open 3D archipelago as a little otter and bring your family home." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%A6%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="style.css?v=3" />
-  <link rel="modulepreload" href="vendor/three.bundle.min.js?v=3" />
+  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="modulepreload" href="vendor/three.bundle.min.js?v=4" />
 </head>
 <body>
   <canvas id="view" aria-label="Game view"></canvas>
@@ -21,9 +21,10 @@
     </div>
     <div id="family" aria-label="Family found"></div>
     <canvas id="map" width="336" height="336" aria-label="Map"></canvas>
+    <div id="homeward" class="hidden"><svg id="home-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16.5 4 21Z"/></svg><span><b>Home</b> <span id="home-far"></span></span></div>
     <button id="pause-btn" aria-label="Pause">II</button>
     <div id="alert" role="status"></div>
-    <div id="speech" class="hidden" role="status"><b></b><p></p></div>
+    <div id="speech" class="hidden"><div role="status"><b></b><p></p></div><small><span class="for-keys">Press Enter to close</span><span class="for-touch">Tap to close</span></small></div>
     <div id="stick"><div id="nub"></div></div>
     <div id="pads">
       <button data-key="run">Run</button><button data-key="dive">Dive</button><button data-key="jump" class="big">Jump</button>
@@ -62,6 +63,6 @@
     <section id="broken" class="hidden"><h2>This device can't show the 3D world</h2><p>Go Otter Go! 2 needs WebGL 2, which isn't available in this browser. The original game works everywhere.</p><p><a href="../">Play the original game</a></p></section>
   </main>
 
-  <script type="module" src="js/main.js?v=3"></script>
+  <script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>

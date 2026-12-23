@@ -1,9 +1,9 @@
 // Landmarks (lighthouse, shipwreck, pier, home holt), clams and particles.
-import * as T from '../vendor/three.bundle.min.js?v=3';
-import { U, patch } from './shared.js?v=3';
-import { Builder, V, solidMaterial, lay } from './flora.js?v=3';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth } from './noise.js?v=3';
-import * as W from './world.js?v=3';
+import * as T from '../vendor/three.bundle.min.js?v=4';
+import { U, patch } from './shared.js?v=4';
+import { Builder, V, solidMaterial, lay } from './flora.js?v=4';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth } from './noise.js?v=4';
+import * as W from './world.js?v=4';
 
 export class Props {
   constructor(scene, water, tex, flora) {
@@ -111,11 +111,11 @@ export class Props {
   }
 }
 
-// A soft golden shaft of light that marks where a lost otter is waiting
+// A soft shaft of light: golden over a lost otter, green over the cove when it is time to go home
 export class Beacon {
-  constructor(water) {
-    this.mat = fxMaterial(water, [1, 0.70, 0.20], 'beam'); this.i = 0;
-    this.mesh = new T.Mesh(new T.CylinderGeometry(0.75, 0.55, 26, 20, 1, true).translate(0, 13, 0), this.mat);
+  constructor(water, col = [1, 0.70, 0.20], tall = 26) {
+    this.mat = fxMaterial(water, col, 'beam'); this.i = 0;
+    this.mesh = new T.Mesh(new T.CylinderGeometry(0.75, 0.55, tall, 20, 1, true).translate(0, tall / 2, 0), this.mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; water.scene.add(this.mesh);
   }
   // Fades out as you arrive, so it never hides the otter itself
