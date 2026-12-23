@@ -1,42 +1,44 @@
 // Predators and wildlife: sharks, eagles, crabs, gulls and fish (beasts.js has the big ones).
-import * as T from '../vendor/three.bundle.min.js?v=6';
-import { U, patch } from './shared.js?v=6';
-import { CAUSTIC_GLSL } from './terrain.js?v=6';
-import { sculpt, loft, blade, paint } from './sculpt.js?v=6';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=6';
-import * as W from './world.js?v=6';
-import { BigAnimals } from './beasts.js?v=6';
+import * as T from '../vendor/three.bundle.min.js?v=7';
+import { U, patch } from './shared.js?v=7';
+import { CAUSTIC_GLSL } from './terrain.js?v=7';
+import { sculpt, loft, blade, paint } from './sculpt.js?v=7';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=7';
+import * as W from './world.js?v=7';
+import { BigAnimals } from './beasts.js?v=7';
 
-const merge = gs => T.mergeGeometries(gs.map(g => { const h = g.index ? g : T.mergeVertices(g); for (const k of Object.keys(h.attributes)) if (!['position', 'normal', 'color', 'aLeg'].includes(k)) h.deleteAttribute(k); return h; }));
+const merge = gs => T.mergeGeometries(gs.map(g => { const h = g.index ? g : T.mergeVertices(g); for (const k of Object.keys(h.attributes)) if (!['position', 'normal', 'color', 'aLeg', 'aJaw'].includes(k)) h.deleteAttribute(k); return h; }));
 const flat = (g, r, gg, b) => paint(g, () => [r, gg, b]);
 const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(0, 0, 0, 'YXZ'), P = new T.Vector3(), S1 = new T.Vector3();
 
 // Body wave that travels from head (+z) to tail
-function swimMaterial(u, { inst = false, k = 1.2, len = 2, rough = 0.5, key, metal = 0 }) {
+function swimMaterial(u, { inst = false, k = 1.2, len = 2, rough = 0.5, key, metal = 0, jaw = false }) {
   return patch(new T.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal, side: T.DoubleSide }), {
     key: 'swim' + key, uniforms: { ...u, uTime: U.uTime, uNoise: U.uNoise },
-    vPars: 'uniform float uPhase,uAmp,uTime; varying vec3 vWp;',
+    vPars: 'uniform float uPhase,uAmp,uTime; varying vec3 vWp;' + (jaw ? 'attribute float aJaw; uniform float uJaw; varying vec2 vJaw;' : ''),
     v: {
-      begin_vertex: `float tz=clamp((${(len * 0.3).toFixed(3)}-position.z)/${(len * 1.3).toFixed(3)},0.,1.); float ph=uPhase${inst ? '+uTime*11.+instanceMatrix[3].x*3.+instanceMatrix[3].z*2.' : ''}; transformed.x+=sin(ph+position.z*${k.toFixed(2)})*tz*tz*uAmp*${len.toFixed(3)};`,
+      // Jaws hinge open: the lower one drops and the snout lifts
+      begin_vertex: (jaw ? 'vJaw=vec2(aJaw,position.z); { float a=uJaw*mix(-.34*smoothstep(1.05,1.5,position.z),.66*smoothstep(1.18,1.36,position.z),aJaw), c=cos(a), s=sin(a); vec2 q=transformed.yz-vec2(-.13,1.24); transformed.yz=vec2(-.13,1.24)+vec2(q.x*c-q.y*s,q.x*s+q.y*c); }' : '') + `float tz=clamp((${(len * 0.3).toFixed(3)}-position.z)/${(len * 1.3).toFixed(3)},0.,1.); float ph=uPhase${inst ? '+uTime*11.+instanceMatrix[3].x*3.+instanceMatrix[3].z*2.' : ''}; transformed.x+=sin(ph+position.z*${k.toFixed(2)})*tz*tz*uAmp*${len.toFixed(3)};`,
       project_vertex: `{ vec4 q=vec4(transformed,1.);
         #ifdef USE_INSTANCING
           q=instanceMatrix*q;
         #endif
         vWp=(modelMatrix*q).xyz; }`,
     },
-    fPars: `varying vec3 vWp; uniform sampler2D uNoise; uniform float uTime; ${CAUSTIC_GLSL}`,
-    f: { color_fragment: 'diffuseColor.rgb*=1.+caustic(vWp)*1.6*step(0.,(viewMatrix*vec4(0.,1.,0.,0.)).y);' },
+    fPars: `varying vec3 vWp; uniform sampler2D uNoise; uniform float uTime; ${jaw ? 'uniform float uJaw; varying vec2 vJaw;' : ''} ${CAUSTIC_GLSL}`,
+    f: { color_fragment: (jaw ? 'if(uJaw>.02&&vJaw.y>1.25){ if(vJaw.x>.01&&vJaw.x<.99) discard; if(!gl_FrontFacing) diffuseColor.rgb=vec3(.30,.035,.04)*smoothstep(1.15,1.75,vJaw.y); }' : '') + 'diffuseColor.rgb*=1.+caustic(vWp)*1.6*step(0.,(viewMatrix*vec4(0.,1.,0.,0.)).y);' },
   });
 }
 
+const mouthY = z => -0.085 - (1.75 - z) * 0.10;
 function sharkGeo() {
-  const body = loft([[2.05, 0.04, 0.02, 0.02, 0.02], [1.92, 0.03, 0.12, 0.08, 0.07], [1.6, 0.0, 0.27, 0.20, 0.19], [1.1, 0, 0.40, 0.36, 0.33], [0.45, 0, 0.47, 0.47, 0.41], [-0.25, 0, 0.42, 0.42, 0.37], [-0.95, 0.02, 0.27, 0.27, 0.24], [-1.55, 0.04, 0.13, 0.13, 0.12], [-1.95, 0.05, 0.06, 0.07, 0.06]], 26, 6);
+  const rows = [[2.05, 0.04, 0.02, 0.02, 0.02], [1.92, 0.03, 0.12, 0.08, 0.07], [1.6, 0.0, 0.27, 0.20, 0.19], [1.1, 0, 0.40, 0.36, 0.33], [0.45, 0, 0.47, 0.47, 0.41], [-0.25, 0, 0.42, 0.42, 0.37], [-0.95, 0.02, 0.27, 0.27, 0.24], [-1.55, 0.04, 0.13, 0.13, 0.12], [-1.95, 0.05, 0.06, 0.07, 0.06]], body = loft(rows, 48, 12);
   paint(body, (x, y, z, nx, ny) => {
     const edge = y + 0.06 + 0.05 * noise2(z * 3, 1) + 0.02 * noise2(z * 11, 4); let v = smooth(-0.035, 0.035, edge);
     let c = [lerp(0.60, 0.115, v), lerp(0.61, 0.135, v), lerp(0.60, 0.155, v)];
     const m = noise3(x * 5, y * 5, z * 4) * 0.12 + 1; c = c.map(q => q * m);
     if (z > 0.62 && z < 1.06 && Math.abs(y + 0.02) < 0.2 && Math.abs(x) > 0.2 && Math.abs(((z - 0.62) / 0.09) % 1 - 0.5) < 0.16) c = c.map(q => q * 0.35);          // gills
-    const mouth = Math.abs(y + 0.085 + (1.75 - z) * 0.10); if (z > 1.32 && z < 1.80 && y < 0 && mouth < 0.018) c = [0.10, 0.02, 0.02];
+    const mouth = Math.abs(y - mouthY(z)); if (z > 1.32 && z < 1.80 && y < 0 && mouth < 0.018) c = [0.10, 0.02, 0.02];
     return c;
   });
   const g = c => paint(c, (x, y, z, a, b) => [0.105, 0.125, 0.145]);
@@ -47,6 +49,14 @@ function sharkGeo() {
     g(blade([0, 0.05, -1.85], [0, -0.8, -0.45], [0, 0.35, -0.75], [1, 0, 0], [[0, 0, 0.15, 0.04], [0.26, 0.02, 0.11, 0.02], [0.5, 0.05, 0.02, 0.003]]))];
   for (const s of [1, -1]) parts.push(g(blade([s * 0.34, -0.17, 0.72], [s * 0.86, -0.36, -0.36], [0, 0, -1], [0, 1, 0], [[0, 0, 0.24, 0.045], [0.35, 0.12, 0.19, 0.03], [0.7, 0.28, 0.11, 0.015], [0.95, 0.42, 0.02, 0.003]])),
     flat(new T.SphereGeometry(0.036, 12, 10).translate(s * 0.255, 0.075, 1.58), 0.006, 0.006, 0.008));
+  const tag = (m, fn) => { const q = m.attributes.position, a = new Float32Array(q.count); for (let i = 0; i < q.count; i++) a[i] = fn(q.getY(i), q.getZ(i)); m.setAttribute('aJaw', new T.BufferAttribute(a, 1)); return m; };
+  parts.forEach((m, i) => tag(m, i ? () => 0 : (y, z) => z > 1 && y < mouthY(z) ? 1 : 0));
+  // Two rows of teeth, tucked inside while the mouth is shut
+  const half = (z, y) => { let i = 0; while (rows[i + 1][0] > z) i++; const [A, B] = [rows[i], rows[i + 1]], t = (A[0] - z) / (A[0] - B[0]), v = A.map((q, k) => lerp(q, B[k], t)); return v[2] * Math.sqrt(Math.max(0, 1 - ((y - v[1]) / v[4]) ** 2)); };
+  for (const low of [0, 1]) for (const s of [1, -1]) for (let i = 0; i < 9; i++) {
+    const z = 1.40 + i * 0.048 + low * 0.02, y = mouthY(z), h = low ? 0.055 : 0.075, x = half(z, y) * 0.92; if (x < 0.02) continue;
+    const c = new T.ConeGeometry(0.019, h, 5); if (!low) c.rotateX(Math.PI); parts.push(tag(flat(c.translate(s * x, y + (low ? 1 : -1) * h * 0.42, z), 0.86, 0.85, 0.80), () => low));
+  }
   return merge(parts);
 }
 
@@ -113,9 +123,9 @@ export class Wildlife {
     const sg = sharkGeo();
     // Patrols lie across the water between the islands, where otters actually swim: [x, z, radius]
     this.sharks = [[88, 232, 34], [165, 222, 26], [-62, 238, 32], [-165, 165, 34], [-205, 118, 24], [-226, -212, 14], [243, -168, 14], [385, 20, 50]].map(([x, z, r], i) => {
-      const u = { uPhase: { value: i }, uAmp: { value: 0.085 } }, m = cast(new T.Mesh(sg, swimMaterial(u, { k: 1.15, len: 2, rough: 0.42, key: 'shark' })));
+      const u = { uPhase: { value: i }, uAmp: { value: 0.085 }, uJaw: { value: 0 } }, m = cast(new T.Mesh(sg, swimMaterial(u, { jaw: true, k: 1.15, len: 2, rough: 0.42, key: 'shark' })));
       m.rotation.order = 'YXZ'; m.scale.setScalar(SHARK);
-      return { m, u, r, home: [x, z], x, y: -4, z, yaw: i, speed: 2, a: i * 2, state: 'cruise', rest: 0, pitch: 0 };
+      return { m, u, r, home: [x, z], x, y: -4, z, yaw: i, speed: 2, a: i * 2, state: 'cruise', rest: 0, pitch: 0, jaw: 0, lunge: 0 };
     });
 
     const eg = birdGeo({ span: 2.15, chord: 0.42, fingers: 8, body: [0.060, 0.036, 0.022], wing: [0.075, 0.046, 0.028], head: [0.78, 0.76, 0.70], tail: [0.74, 0.72, 0.66], beak: [0.80, 0.50, 0.06] });
@@ -154,29 +164,34 @@ export class Wildlife {
     this.t += dt; const t = this.t, D = damp, pod = this.big.pod;
     // Two sharks can hunt together; on land it is one bear or the wolves; eagles strike whenever they like.
     // Everybody holds off for a few seconds after a knock.
-    let hunters = this.sharks.filter(s => s.state === 'hunt').length;
+    let hunters = this.sharks.filter(s => s.state !== 'cruise').length;
     this.big.update(dt, p, hooks, p.calm || this.big.hunting);
     // ── Sharks hunt over deep water but won't enter kelp or shallows
     for (const s of this.sharks) {
       const dx = p.x - s.x, dz = p.z - s.z, dy = p.y - s.y, d = Math.hypot(dx, dz);
       const scared = Math.hypot(pod.x - s.x, pod.z - s.z) < 24, exposed = p.swim && p.depth > 5.5 && !p.kelp && !p.safe && !p.calm && !scared && Math.hypot(pod.x - p.x, pod.z - p.z) > 18;   // sharks keep away from orcas
-      s.rest -= dt;
+      const mouth = Math.hypot(p.x - s.x - Math.sin(s.yaw) * 2.4, p.z - s.z - Math.cos(s.yaw) * 2.4), facing = Math.abs(angDiff(Math.atan2(dx, dz), s.yaw)) < 0.7;
+      s.rest -= dt; s.lunge -= dt; if (s.state === 'hunt' && mouth < 4.5 && facing && s.lunge < -2.5) s.lunge = 0.8;   // a short burst with jaws wide open
       if (s.state === 'cruise' && exposed && hunters < 2 && d < 55 && s.rest < 0) { hunters++; s.state = 'hunt'; s.tm = 24; hooks.warn('shark'); }
       if (s.state === 'hunt' && (!exposed || d > 75 || (s.tm -= dt) < 0)) { s.state = 'cruise'; s.rest = 9; }
       let tx, ty, tz, sp;
-      if (s.state === 'hunt') { tx = p.x; tz = p.z; ty = Math.min(p.y - 0.1, -0.70); sp = d > 14 ? 8.4 : 6.5; }
+      if (s.state === 'hunt') { tx = p.x; tz = p.z; ty = Math.min(p.y - 0.1, -0.70); sp = s.lunge > 0 ? 10 : d > 14 ? 8.4 : 6.5; }
+      else if (s.state === 'bite') { tx = s.x + Math.sin(s.yaw) * 9; tz = s.z + Math.cos(s.yaw) * 9; ty = -0.62; sp = 1.8; }
       else { s.a += dt * 3 / s.r; tx = s.home[0] + Math.cos(s.a) * s.r; tz = s.home[1] + Math.sin(s.a * 1.3) * s.r; ty = -1.15 + Math.sin(this.t * 0.23 + s.home[0]) * 0.55; sp = s.rest > 6 ? 6 : 2.8;   // the fin often cuts the surface
         if (scared) { tx = s.x * 2 - pod.x; tz = s.z * 2 - pod.z; sp = 5; } }
       const want = Math.atan2(tx - s.x, tz - s.z), turn = clamp(angDiff(want, s.yaw), -1, 1) * (s.state === 'hunt' ? 2.1 : 0.7);
-      s.yaw += turn * dt; s.speed += (sp - s.speed) * D(1.5, dt);
+      s.yaw += turn * dt; s.speed += (sp - s.speed) * D(s.lunge > 0 || s.state === 'bite' ? 5 : 1.5, dt);
       let nx = s.x + Math.sin(s.yaw) * s.speed * dt, nz = s.z + Math.cos(s.yaw) * s.speed * dt;
       if (W.heightAt(nx, nz) > -4) { s.yaw += dt * 2.2 * (turn >= 0 ? 1 : -1); s.speed *= 0.97; if (s.state === 'hunt') { s.state = 'cruise'; s.rest = 7; } if (W.heightAt(nx, nz) > -3.2) { nx = s.x; nz = s.z; } }
       s.x = nx; s.z = nz; const vy = clamp((ty - s.y) * 1.5, -3, 3); s.y = Math.max(s.y + vy * dt, W.heightAt(nx, nz) + 0.95);
       if (s.y > -1.25 && Math.random() < dt * s.speed * 1.6) hooks.wake(s.x, s.z);
-      s.u.uPhase.value += dt * (2.2 + s.speed * 0.95); s.pitch += (-vy * 0.12 - s.pitch) * D(3, dt);
-      s.m.position.set(s.x, s.y, s.z); s.m.rotation.set(s.pitch, s.yaw, -turn * 0.25); s.m.visible = Math.hypot(s.x - p.cx, s.z - p.cz) < 170;
-      const hx = s.x + Math.sin(s.yaw) * 2.4, hz = s.z + Math.cos(s.yaw) * 2.4;
-      if (s.state === 'hunt' && Math.hypot(p.x - hx, p.z - hz) < 1.5 && Math.abs(dy) < 1.5) { if (hooks.hit('shark', s.x, s.z)) { s.state = 'cruise'; s.rest = 12; } }
+      s.u.uPhase.value += dt * (2.2 + s.speed * 0.95); s.pitch += ((s.state === 'bite' ? -0.44 : -vy * 0.12) - s.pitch) * D(s.state === 'bite' ? 7 : 3, dt);   // rears up with its catch
+      const open = s.state === 'bite' ? 0.42 : s.state === 'hunt' && facing ? smooth(6.5, 2.2, mouth) : 0; s.jaw += (open - s.jaw) * D(s.state === 'bite' || open < s.jaw ? 22 : 9, dt); s.u.uJaw.value = s.jaw;
+      const shake = s.state === 'bite' ? Math.sin(s.tm * 21) * smooth(0, 0.25, s.tm) : 0, yaw = s.yaw + shake * 0.36;
+      s.m.position.set(s.x, s.y, s.z); s.m.rotation.set(s.pitch, yaw, -turn * 0.25 + shake * 0.22); s.m.visible = Math.hypot(s.x - p.cx, s.z - p.cz) < 170;
+      // The bite: jaws snap shut, the shark holds on and shakes its head, then lets go
+      if (s.state === 'hunt' && mouth < 1.4 && Math.abs(dy) < 1.5 && hooks.hit('shark', s.x, s.z)) { s.state = 'bite'; s.tm = 1.15; s.lunge = 0; }
+      if (s.state === 'bite') { s.tm -= dt; const r = 2.62 * Math.cos(s.pitch); if (!hooks.hold(s.x + Math.sin(yaw) * r, s.y - 0.34 - 2.62 * Math.sin(s.pitch), s.z + Math.cos(yaw) * r, yaw, shake, dt) || s.tm < 0) { s.state = 'cruise'; s.rest = 12; hooks.release(s.yaw); } }
     }
 
     // ── Eagles circle, then stoop on otters caught in the open
