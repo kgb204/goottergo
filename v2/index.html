@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'none'; object-src 'none';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Go Otter Go! 2 – The Lost Family</title>
+  <meta name="description" content="Explore an open 3D archipelago as a little otter and bring your family home." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%A6%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css?v=1" />
+  <link rel="modulepreload" href="vendor/three.bundle.min.js?v=1" />
+</head>
+<body>
+  <canvas id="view" aria-label="Game view"></canvas>
+
+  <div id="hud" class="hidden">
+    <div id="stats">
+      <div id="hearts" aria-label="Hearts"></div>
+      <div id="clams"><span id="clam-n">0</span><small id="clam-t"></small></div>
+      <div id="breath" class="hidden" aria-label="Breath"><i></i></div>
+    </div>
+    <div id="family" aria-label="Family found"></div>
+    <canvas id="map" width="336" height="336" aria-label="Map"></canvas>
+    <button id="pause-btn" aria-label="Pause">II</button>
+    <div id="alert" role="status"></div>
+    <div id="speech" class="hidden" role="status"><b></b><p></p></div>
+    <div id="stick"><div id="nub"></div></div>
+    <div id="pads">
+      <button data-key="run">Run</button><button data-key="dive">Dive</button><button data-key="jump" class="big">Jump</button>
+    </div>
+  </div>
+
+  <main id="screens">
+    <section id="loading"><h1>Go Otter Go!<em>The Lost Family</em></h1><div id="bar"><i></i></div><p id="load-text">Raising the islands</p></section>
+
+    <section id="title" class="hidden">
+      <h1>Go Otter Go!<em>The Lost Family</em></h1>
+      <p>A storm scattered your family across the islands. Swim, dive and run to find all five, then lead them home.</p>
+      <label class="row">Name <input type="text" id="name" maxlength="16" placeholder="Otto" autocomplete="off" /></label>
+      <div class="row" id="coats" role="radiogroup" aria-label="Coat"></div>
+      <div class="row buttons"><button id="play" class="primary">Begin the journey</button><button id="resume-save" class="hidden">Continue</button></div>
+      <dl class="keys desk"><dt>W A S D</dt><dd>Move</dd><dt>Mouse</dt><dd>Look around</dd><dt>Space</dt><dd>Jump, swim up</dd><dt>C</dt><dd>Dive</dd><dt>Shift</dt><dd>Run, swim fast</dd><dt>Esc</dt><dd>Pause</dd></dl>
+      <p class="keys mob">Drag on the left to move and on the right to look around.</p>
+      <p class="small"><a href="../">Play the original game</a></p>
+    </section>
+
+    <section id="paused" class="hidden">
+      <h2>Paused</h2>
+      <label class="row">Graphics <select id="quality"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label class="row">Music <input type="range" id="v-music" min="0" max="1" step="0.05" /></label>
+      <label class="row">Sounds <input type="range" id="v-sfx" min="0" max="1" step="0.05" /></label>
+      <label class="row">Look speed <input type="range" id="v-sens" min="0.3" max="2.5" step="0.1" /></label>
+      <div class="row buttons"><button id="unpause" class="primary">Keep playing</button><button id="quit">Quit to title</button></div>
+    </section>
+
+    <section id="won" class="hidden">
+      <h2>Everyone is home!</h2>
+      <p id="won-text"></p>
+      <div class="row buttons"><button id="roam" class="primary">Keep exploring</button><button id="again">Start a new journey</button></div>
+    </section>
+
+    <section id="broken" class="hidden"><h2>This device can't show the 3D world</h2><p>Go Otter Go! 2 needs WebGL 2, which isn't available in this browser. The original game works everywhere.</p><p><a href="../">Play the original game</a></p></section>
+  </main>
+
+  <script type="module" src="js/main.js?v=1"></script>
+</body>
+</html>
