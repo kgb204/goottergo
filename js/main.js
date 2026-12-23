@@ -1,27 +1,31 @@
 // Go Otter Go! — game loop, player, family, camera and interface.
-import * as T from '../vendor/three.bundle.min.js?v=8';
-import { U, waveAt } from './shared.js?v=8';
-import * as W from './world.js?v=8';
-import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=8';
-import { bakeTextures, paintFoliage } from './textures.js?v=8';
-import { Sky } from './sky.js?v=8';
-import { Terrain, dataTextures } from './terrain.js?v=8';
-import { Water } from './water.js?v=8';
-import { Pipeline, QUALITY } from './render.js?v=8';
-import { Flora } from './flora.js?v=8';
-import { Beacon, Props, Clams, Particles } from './props.js?v=8';
-import { Wildlife } from './animals.js?v=8';
-import { Otter, COATS } from './otter.js?v=8';
-import { Input } from './input.js?v=8';
-import * as Snd from './audio.js?v=8';
+import * as T from '../vendor/three.bundle.min.js?v=9';
+import { U, waveAt } from './shared.js?v=9';
+import * as W from './world.js?v=9';
+import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=9';
+import { bakeTextures, paintFoliage } from './textures.js?v=9';
+import { Sky } from './sky.js?v=9';
+import { Terrain, dataTextures } from './terrain.js?v=9';
+import { Water } from './water.js?v=9';
+import { Pipeline, QUALITY } from './render.js?v=9';
+import { Flora } from './flora.js?v=9';
+import { Beacon, Props, Clams, Particles } from './props.js?v=9';
+import { Wildlife } from './animals.js?v=9';
+import { Otter, COATS } from './otter.js?v=9';
+import { Shack, wearHat } from './shack.js?v=9';
+import { Adventures } from './adventures.js?v=9';
+import { Input } from './input.js?v=9';
+import * as Snd from './audio.js?v=9';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
 const screen = id => { for (const s of document.querySelectorAll('#screens section')) s.classList.toggle('hidden', s.id !== id); };
-const HEARTS = 5, SIZE_P = 0.82, AIR = 38;
+const SIZE_P = 0.82, AIR = 38;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const opts = Object.assign({ quality: null, music: 0.7, sfx: 0.8, sens: 1 }, store.get('otter2Options', {}));
 
+const maxHearts = () => 5 + (save?.extra ?? 0);
+let shack, adv; const guests = [];   // guests: lost pups that Grandpa sends you to fetch
 let renderer, scene, camera, sky, terrain, water, flora, props, clams, wild, parts, pipe, input, hero;
 let state = 'loading', save = null, time = 0, shake = 0, hurt = 0, fade = 1, fadeTo = 0, afterFade = null;
 const cam = { yaw: Math.PI, pitch: 0.24, dist: 3.9, pos: new T.Vector3(), look: new T.Vector3(), under: false };
@@ -47,7 +51,7 @@ function buildFamily() {
 }
 
 // ─── Player ──────────────────────────────────────────────────────────────────
-const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, hearts: HEARTS, air: AIR, inv: 0, turbo: 0, ground: true, swim: false, dive: false, idle: 0, floatOn: false, coyote: 0, turn: 0, combo: 0, comboT: 0, stepT: 0, kelp: false, kelpT: 0, wetT: 0, eat: 0, held: 0, shaken: 0 };
+const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, hearts: 5, air: AIR, inv: 0, turbo: 0, ground: true, swim: false, dive: false, idle: 0, floatOn: false, coyote: 0, turn: 0, combo: 0, comboT: 0, stepT: 0, kelp: false, kelpT: 0, wetT: 0, eat: 0, held: 0, shaken: 0 };
 let trail = [];
 const waterAt = (x, z) => waveAt(x, z, time, -W.heightAt(x, z));
 
@@ -150,16 +154,19 @@ function poseHero(dt) {
 }
 
 function updateFamily(dt) {
-  const line = FAMILY.filter(f => f.status === 'with');
-  for (const f of FAMILY) {
-    const o = f.o; let s = { speed: 0 }; f.beacon.update(dt, f.x, f.y, f.z, Math.hypot(P.x - f.x, P.z - f.z), f.status === 'lost' && state === 'play'); const wl = waterAt(f.x, f.z);
+  const crew = [...FAMILY, ...guests], line = crew.filter(f => f.status === 'with');
+  for (const f of crew) {
+    const o = f.o; let s = { speed: 0 }; if (f.status === 'gone') { o.root.visible = false; f.beacon.update(dt, f.x, f.y, f.z, 99, false); continue; } f.beacon.update(dt, f.x, f.y, f.z, Math.hypot(P.x - f.x, P.z - f.z), f.status === 'lost' && state === 'play'); const wl = waterAt(f.x, f.z);
     if (f.status === 'lost') {
       const d = Math.hypot(P.x - f.x, P.z - f.z); if (d < 14) f.yaw += angDiff(Math.atan2(P.x - f.x, P.z - f.z), f.yaw) * damp(2, dt);
       if (f.pose === 'float') { f.y = wl - 0.21 * f.size - 0.04; s = { speed: 0, swim: 1, float: 1, wet: 1 }; } else { f.y = W.surfaceAt(f.x, f.z); s = { speed: 0, sit: 1 }; }
       if (d > 3 && d < 60 && Math.random() < dt * 5) parts.add({ x: f.x + (Math.random() - 0.5) * 0.7, y: f.y + 0.7, z: f.z + (Math.random() - 0.5) * 0.7, vy: 1.3 + Math.random() * 0.5, life: 3, size: clamp(d * 0.011, 0.12, 0.75), kind: 2, r: 1.6, gr: 1.0, b: 0.25 });
       if (state === 'play' && d < 32 && !f.near) { f.near = true; alertMsg(`${f.name} is close by! Look for the golden light.`); } else if (d > 60) f.near = false;
       if (d < 30 && Math.random() < dt * 0.22) Snd.fx.squeak(1.2 - f.size * 0.3);
-      if (state === 'play' && d < 2.7 && Math.abs(P.y - f.y) < 2.4) foundFamily(f);
+      if (state === 'play' && d < 2.7 && Math.abs(P.y - f.y) < 2.4) { if (f.guest) { f.status = 'with'; adv.found(f); familyHud(); } else foundFamily(f); }
+    } else if (f.status === 'hide') {
+      const d = Math.hypot(P.x - f.x, P.z - f.z); f.y = W.surfaceAt(f.x, f.z); if (d < 8) f.yaw += angDiff(Math.atan2(P.x - f.x, P.z - f.z), f.yaw) * damp(2, dt); s = { speed: 0, sit: d < 8 };
+      if (state === 'play' && d < 2.7 && Math.abs(P.y - f.y) < 2.4) { f.status = 'with'; adv.found(f); }
     } else if (f.status === 'with') {
       const i = line.indexOf(f), want = 1.3 + i * 1.25; let k = Math.min(trail.length - 1, Math.round(want / 0.2)), q = trail[k];
       const side = (i % 2 ? 1 : -1) * 0.75, qx = q.x + Math.cos(q.yaw) * side, qz = q.z - Math.sin(q.yaw) * side, ok = Math.abs(W.surfaceAt(qx, qz, q.y ?? 1e9) - W.surfaceAt(q.x, q.z, q.y ?? 1e9)) < 0.5, px = f.x, pz = f.z, dx = (ok ? qx : q.x) - f.x, dz = (ok ? qz : q.z) - f.z, d = Math.hypot(dx, dz);
@@ -172,7 +179,7 @@ function updateFamily(dt) {
       f.rest = f.speed < 0.25 ? (f.rest ?? 0) + dt : 0; const sl = wet ? [dive ? clamp((f.y - (q.y ?? f.y)), -0.5, 0.5) : -0.1, 0] : slope(f.x, f.y, f.z, f.yaw, f.size);
       s = { speed: f.speed, swim: wet, dive, float: wet && !dive && f.rest > 3 + i * 0.7, sit: !wet && f.rest > 4 + i, wet, pitch: sl[0], roll: sl[1] };
       // Home at last
-      if (state === 'play' && Math.hypot(P.x - props.den.x, P.z - props.den.z) < 11 && !P.swim) { f.status = 'nesting'; f.walk = 0; familyHud(); writeSave(); if (FAMILY.every(a => a.status === 'nesting' || a.status === 'home')) win(); else { const left = FAMILY.filter(a => a.status === 'lost').length; if (left) alertMsg(`${f.name} is safe at home. ${left} still to find.`); } }
+      if (state === 'play' && Math.hypot(P.x - props.den.x, P.z - props.den.z) < 11 && !P.swim) { f.status = 'nesting'; f.walk = 0; familyHud(); writeSave(); if (f.guest) { alertMsg(`${f.name} is safe at home!`); adv.home(); } else if (save.won) { /* only back from a game */ } else if (FAMILY.every(a => a.status === 'nesting' || a.status === 'home')) win(); else { const left = FAMILY.filter(a => a.status === 'lost').length; if (left) alertMsg(`${f.name} is safe at home. ${left} still to find.`); } }
     } else {
       const n = f.nest, dx = n.x - f.x, dz = n.z - f.z, d = Math.hypot(dx, dz);
       if (f.status === 'nesting') { const sp = Math.min(d, 3.4 * dt); f.x += dx / (d || 1) * sp; f.z += dz / (d || 1) * sp; f.speed = 3.4; f.yaw += angDiff(Math.atan2(dx, dz), f.yaw) * damp(8, dt); if (d < 0.1) f.status = 'home'; }
@@ -183,12 +190,12 @@ function updateFamily(dt) {
   }
 }
 function foundFamily(f) {
-  f.status = 'with'; Snd.fx.found(); parts.sparkle(f.x, f.y + 0.6, f.z, 26, true); speak(f.name, f.say(save.name)); familyHud(); P.hearts = HEARTS; heartsHud(); writeSave();
+  f.status = 'with'; Snd.fx.found(); parts.sparkle(f.x, f.y + 0.6, f.z, 26, true); speak(f.name, f.say(save.name)); familyHud(); P.hearts = maxHearts(); heartsHud(); writeSave();
   alertMsg(FAMILY.every(a => a.status !== 'lost') ? 'That\'s everyone! Follow the green light home to the cove.' : `You found ${f.name}! Follow the green light to take ${f.name} home.`);
 }
 function win() {
   clearMessages(); state = 'won'; save.won = true; writeSave(); Snd.fx.found(); setTimeout(Snd.fx.gold, 900); input.enable(false);
-  const t = Math.round(save.played); $('won-text').textContent = `${save.name} brought Mum, Dad, Willow, Finn and Grandpa back to the holt in ${Math.floor(t / 60)} min ${t % 60} s, with ${save.clams.length} of ${clams.items.length} clams.`;
+  const t = Math.round(save.played); $('won-text').textContent = `${save.name} brought Mum, Dad, Willow, Finn and Grandpa back to the holt in ${Math.floor(t / 60)} min ${t % 60} s, with ${save.clams.length} of ${clams.items.length} clams. Now they all want to play! Talk to each of them for races, treasure hunts and more.`;
   setTimeout(() => screen('won'), 5200);
 }
 
@@ -198,9 +205,12 @@ const WARN = { shark: 'Shark! Swim for shallow water or kelp.', eagle: 'Eagle ov
 let calmT = 0, mendT = 0;
 function damage(kind, sx, sz) {
   if (P.inv > 0 || state !== 'play') return false;
+  if (kind === 'air' && useUp('air')) { P.air = AIR; Snd.fx.bubble(); Snd.fx.gulp(); alertMsg('Your bubble jar gave you a fresh breath!'); return false; }
+  if (kind !== 'air' && useUp('shell')) { P.inv = 2.6; calmT = 8; Snd.fx.bonk(); shake = 0.3; parts.sparkle(P.x, P.y + 0.4, P.z, 24); alertMsg('Bonk! Your turtle shell stopped the bite.'); return false; }
   P.hearts = Math.max(0, P.hearts - (kind === 'shark' || kind === 'bear' ? 2 : 1)); P.inv = 2.6; mendT = 0; if (kind !== 'air' && kind !== 'crab') calmT = 6; hurt = 1; shake = 0.5; Snd.fx.hit(); heartsHud(); alertMsg(HURT[kind], true);
   const dx = P.x - sx, dz = P.z - sz, l = Math.hypot(dx, dz) || 1, k = { shark: 0, eagle: 6, crab: 4.5, air: 0, bear: 0, wolf: 0 }[kind]; P.kx = dx / l * k; P.kz = dz / l * k; if (P.ground && k) { P.vy = 3.4; P.ground = false; }
-  if (P.hearts <= 0) { state = 'fainted'; fadeOut(() => { P.hearts = HEARTS; heartsHud(); goHome(); for (const f of FAMILY) if (f.status === 'with') { f.x = P.x; f.z = P.z; } state = 'play'; speak(save.name, 'Phew. The tide carried me back home. Let\'s try again.'); }); }
+  if (P.hearts <= 0 && useUp('pie')) { P.hearts = maxHearts(); heartsHud(); Snd.fx.heart(); alertMsg('Your fish pie filled up all your hearts!'); }
+  if (P.hearts <= 0) { state = 'fainted'; adv.fainted(); fadeOut(() => { P.hearts = maxHearts(); heartsHud(); goHome(); for (const f of [...FAMILY, ...guests]) if (f.status === 'with') { f.x = P.x; f.z = P.z; } state = 'play'; speak(save.name, 'Phew. The tide carried me back home. Let\'s try again.'); }); }
   return true;
 }
 const hooks = {
@@ -222,10 +232,11 @@ const hooks = {
   spout: (x, y, z, s) => { if (Math.hypot(x - P.x, z - P.z) < 130) for (let i = 0; i < 26; i++) parts.add({ x, y, z, vx: (Math.random() - 0.5) * 0.9 * s, vy: (2.5 + Math.random() * 3) * s, vz: (Math.random() - 0.5) * 0.9 * s, g: 3.5, life: 1.3, size: 0.09 * s, a: 0.4, drag: 1.2 }); },
   stomp: c => { P.vy = 6.2; P.ground = false; P.inv = Math.max(P.inv, 0.5); Snd.fx.bonk(); parts.sparkle(c.x, c.y + 0.3, c.z, 10); heal(1); alertMsg('Bonk! The crab dropped a snack.'); },
 };
-function heal(n) { if (P.hearts < HEARTS) { P.hearts = Math.min(HEARTS, P.hearts + n); heartsHud(); Snd.fx.heart(); } }
+function heal(n) { if (P.hearts < maxHearts()) { P.hearts = Math.min(maxHearts(), P.hearts + n); heartsHud(); Snd.fx.heart(); } }
 function gotClam(c) {
   save.clams.push(c.i); P.combo = P.comboT > 0 ? P.combo + 1 : 0; P.comboT = 4; P.eat = 4; parts.sparkle(c.x, c.y, c.z, c.gold ? 24 : 9, c.gold);
-  if (c.gold) { Snd.fx.gold(); P.turbo = 14; heal(HEARTS); alertMsg('Golden clam! Super speed.'); } else { Snd.fx.clam(P.combo); if (save.clams.length % 10 === 0) heal(1); }
+  if (c.gold) { Snd.fx.gold(); P.turbo = Math.max(P.turbo, 14); heal(9); alertMsg('Golden clam! It\'s worth 5, and gives you super speed.'); } else { Snd.fx.clam(P.combo); if (save.clams.length % 10 === 0) heal(1); }
+  if (!save.shopHint && purse() >= 8) { save.shopHint = true; alertMsg('You have enough clams to buy something! Visit the Clam Shack on the beach.'); }
   clamHud(); writeSave();
 }
 // Messages wait their turn and stay up long enough for a child to read them (about one word
@@ -251,18 +262,97 @@ function updateMessages(dt) {
   if (speechT > 0 && (speechT -= dt) <= 0) nextSpeech();
 }
 
+// ─── The Clam Shack, and the bag of things you bought ─────────────────────────
+// Ordinary clams are worth one, golden ones five, and games pay extra
+const purse = () => save.clams.reduce((n, i) => n + (clams.items[i]?.gold ? 5 : 1), 0) + (save.earned ?? 0) - (save.spent ?? 0);
+const GOODS = [
+  { id: 'zoom', name: 'Zoom smoothie', price: 8, use: 1, text: 'Super speed for 25 seconds.', art: '<path fill="#ffa03c" d="M6 8h12l-2 13H8z"/><path fill="#fff" d="M5 6h14v3H5z"/><path stroke="#e8624a" stroke-width="2" d="m12 6 4-5"/>' },
+  { id: 'stink', name: 'Stinky seaweed', price: 8, use: 1, text: 'Yuck! Animals leave you alone for one minute.', art: '<path fill="none" stroke="#7fc24f" stroke-width="3.4" stroke-linecap="round" d="M7 21c-4-6 3-8 0-14M12 21c-4-7 4-9 0-18M17 21c-4-6 3-8 0-14"/>' },
+  { id: 'find', name: 'Clam finder', price: 6, use: 1, text: 'Shows clams on your map for two minutes.', art: '<circle cx="12" cy="12" r="9.500" fill="#f6f1e4" stroke="#c79a5a" stroke-width="2.500"/><path fill="#e8624a" d="m12 4 3 8H9z"/><path fill="#2b8a94" d="m12 20 3-8H9z"/>' },
+  { id: 'pie', name: 'Fish pie', price: 10, use: 1, text: 'Fills all your hearts. If they run out, it works by itself.', art: '<path fill="#d9a055" d="M2 12a10 8 0 0 1 20 0z"/><path fill="#9c6a35" d="M2 12h20l-3 7H5z"/><path stroke="#7a4d20" stroke-width="1.500" d="M8 7v3m4-4v3m4-2v3"/>' },
+  { id: 'shell', name: 'Turtle shell', price: 10, text: 'Stops one bite. It works by itself.', art: '<path fill="#5f9d4c" d="M2 17a10 11 0 0 1 20 0z"/><path fill="#c9b274" d="M1 16h22v3H1z"/><path fill="none" stroke="#3c6b31" stroke-width="1.500" d="m8 16 1-5h6l1 5M9 11 7 8m8 3 2-3"/>' },
+  { id: 'air', name: 'Bubble jar', price: 5, text: 'A new breath when your air runs out. It works by itself.', art: '<circle cx="9" cy="14" r="7" fill="#9fe3ee"/><circle cx="17" cy="7" r="4" fill="#c8f1f6"/><circle cx="7" cy="12" r="2" fill="#fff"/>' },
+  { id: 'heart', name: 'Extra heart', price: 40, keep: 2, text: 'One more heart, for ever.', art: '<path fill="#e8624a" d="M12 21C5 15.400 2 11.900 2 7.900 2 5 4.200 3 6.800 3 9 3 11 4.200 12 6.300 13 4.200 15 3 17.200 3 19.800 3 22 5 22 7.900c0 4-3 7.500-10 13.100Z"/><path stroke="#fff" stroke-width="2.200" d="M12 8v7m-3.500-3.500h7"/>' },
+  { id: 'flower', name: 'Flower crown', price: 15, hat: 1, text: 'Pretty petals all the way round.', art: '<g fill="#f28fa8"><circle cx="12" cy="6" r="4"/><circle cx="6.500" cy="10.500" r="4"/><circle cx="17.500" cy="10.500" r="4"/><circle cx="8.500" cy="17" r="4"/><circle cx="15.500" cy="17" r="4"/></g><circle cx="12" cy="12" r="3.500" fill="#ffd35c"/>' },
+  { id: 'straw', name: 'Sun hat', price: 20, hat: 1, text: 'Just like the one Sandy wears.', art: '<ellipse cx="12" cy="16" rx="11" ry="4" fill="#e3c06d"/><path fill="#d3ab52" d="M6 15c0-12 12-12 12 0z"/><path fill="#e8624a" d="M6 13h12v3H6z"/>' },
+  { id: 'pirate', name: 'Pirate hat', price: 30, hat: 1, text: 'For captains only.', art: '<path fill="#23272b" stroke="#f0c24b" stroke-width="1.300" d="M1 18c5-1 5-12 11-12s6 11 11 12c-7 2-15 2-22 0z"/><circle cx="12" cy="13" r="2.600" fill="#fff"/>' },
+  { id: 'crown', name: 'Star crown', stars: 15, hat: 1, text: 'A prize for winning all 15 stars.', art: '<path fill="#ffc02e" d="m2 7 5 5 5-8 5 8 5-5-2 13H4z"/><circle cx="12" cy="15" r="1.800" fill="#e8624a"/>' },
+];
+const CARRY = 5; let stinkT = 0, findT = 0, act = null, bagKey = '';
+const icon = (g, cls) => { const s = document.createElement('span'); s.className = cls; s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${g.art}</svg>`; return s; };   // fixed artwork from the list above
+function useUp(id) { if (!(save?.bag?.[id] > 0)) return false; save.bag[id]--; bagHud(); writeSave(); return true; }
+function useItem(id) {
+  if (state !== 'play' || P.held > 0) return; if (id === 'pie' && P.hearts >= maxHearts()) { alertMsg('Your hearts are already full.'); return; } if (!useUp(id)) return; Snd.fx.gulp();
+  if (id === 'zoom') { P.turbo = Math.max(P.turbo, 0) + 25; alertMsg('Zoom! Super speed!'); } else if (id === 'stink') { stinkT = Math.max(stinkT, 0) + 60; alertMsg('Pee-yew! Animals will leave you alone.'); } else if (id === 'find') { findT = Math.max(findT, 0) + 120; alertMsg('Clams near you are on the map now.'); } else heal(9);
+}
+function bagHud() {
+  if (!save) return; const own = GOODS.filter(g => !g.hat && !g.keep && (save.bag[g.id] > 0 || (g.id === 'zoom' && P.turbo > 0 && save.bag.zoom === 0) || (g.id === 'stink' && stinkT > 0) || (g.id === 'find' && findT > 0))); let n = 0;
+  $('bag').replaceChildren(...own.map(g => { const b = document.createElement(g.use ? 'button' : 'div'), t = document.createElement('b'), left = { zoom: P.turbo, stink: stinkT, find: findT }[g.id]; b.title = g.name; b.setAttribute('aria-label', `${g.name}, ${save.bag[g.id] ?? 0} left`); b.append(icon(g, 'art')); t.textContent = left > 0 ? `${Math.ceil(left)}s` : `×${save.bag[g.id]}`; b.append(t); if (left > 0) b.className = 'live'; if (g.use) { n++; const k = document.createElement('kbd'), key = n; k.textContent = key; b.append(k); b.dataset.n = key; b.onclick = () => { useItem(g.id); b.blur(); }; } return b; }));
+}
+function updateBag(dt) {
+  if (state !== 'play') return; const usable = GOODS.filter(g => g.use && $('bag').querySelector(`[aria-label^="${g.name}"]`));
+  for (let i = 1; i <= 4; i++) if (input.take(String(i)) && usable[i - 1]) useItem(usable[i - 1].id);
+  stinkT -= dt; findT -= dt; if (stinkT > 0 && Math.random() < dt * 9) parts.add({ x: P.x + Math.random() * 0.5 - 0.25, y: P.y + 0.4, z: P.z + Math.random() * 0.5 - 0.25, vy: 0.5, life: 1.4, size: 0.07, a: 0.5, r: 0.45, gr: 0.75, b: 0.2, drag: 0.6 });
+  const key = [P.turbo, stinkT, findT].map(t => Math.max(0, Math.ceil(t))).join(); if (key !== bagKey) { bagKey = key; bagHud(); }
+}
+function openScreen(id) { state = 'paused'; input.enable(false); show('act', false); show('hud', false); act = null; screen(id); $(id).scrollTop = 0; }
+const shopSay = t => { $('shop-say').textContent = t; };
+function openShop() { openScreen('shop'); shopSay('Hello, sunshine! What would you like?'); shopList(); $('shop-close').focus({ preventScroll: true }); Snd.fx.squeak(1.1); }
+function shopList() {
+  const have = purse(), stars = adv.total; $('shop-purse').textContent = `You have ${have} clam${have === 1 ? '' : 's'}`;
+  $('shop-list').replaceChildren(...GOODS.map(g => {
+    const b = document.createElement('button'), w = document.createElement('span'), n = document.createElement('b'), t = document.createElement('small'), c = document.createElement('i'), n0 = g.keep ? save.extra ?? 0 : save.bag[g.id] ?? 0, own = g.hat && (save.hats.includes(g.id) || (g.stars && stars >= g.stars)), full = g.keep ? n0 >= g.keep : !g.hat && n0 >= CARRY;
+    n.textContent = g.name; t.textContent = g.text; w.append(n, t); c.textContent = own ? save.hat === g.id ? 'Take off' : 'Wear' : full ? g.keep ? 'Got it' : 'Bag full' : g.stars ? `${stars} of ${g.stars} ★` : `${g.price} clams`; b.append(icon(g, 'art'), w, c); if (n0 && !g.hat) { const q = document.createElement('em'); q.textContent = `×${n0}`; b.firstChild.append(q); }
+    b.type = 'button'; b.dataset.id = g.id; b.className = own ? 'own' : full || (g.stars ? stars < g.stars : have < g.price) ? 'cant' : '';
+    b.onclick = () => {
+      const have = purse();
+      if (own) { save.hat = save.hat === g.id ? null : g.id; wearHat(hero, save.hat); Snd.fx.click(); shopSay(save.hat ? 'Oh, that looks lovely on you!' : 'Nice ears!'); }
+      else if (full) { Snd.fx.nope(); shopSay(g.keep ? 'You have both of those already.' : `You can only carry ${CARRY} of those.`); return; }
+      else if (g.stars) { Snd.fx.nope(); shopSay(save.won ? 'Win stars by playing games with your family.' : 'Bring your family home first. Then they\'ll have games for you.'); return; }
+      else if (have < g.price) { Snd.fx.nope(); shopSay(`You need ${g.price - have} more clam${g.price - have === 1 ? '' : 's'} for that.`); return; }
+      else { save.spent = (save.spent ?? 0) + g.price; if (g.hat) { save.hats.push(g.id); save.hat = g.id; wearHat(hero, g.id); shopSay('Oh, that looks lovely on you!'); } else if (g.keep) { save.extra = n0 + 1; P.hearts = maxHearts(); heartsHud(); shopSay('You look stronger already!'); } else { save.bag[g.id] = n0 + 1; shopSay(g.use ? 'It\'s in your bag. Use it whenever you like!' : 'It\'s in your bag. It works all by itself!'); } Snd.fx.coins(); shack.happy = 4; clamHud(); bagHud(); }
+      writeSave(); shopList(); $('shop-list').querySelector(`[data-id=${g.id}]`).focus({ preventScroll: true });
+    }; return b;
+  }));
+}
+
+// ─── Talking to people ───────────────────────────────────────────────────────
+function inviteToPlay() { if (adv.total < 15) alertMsg(adv.total ? `You have ${adv.total} of 15 stars. Talk to your family to win more!` : 'Your family wants to play! Walk up to one of them and talk.'); }
+function askToPlay(f) {
+  const o = adv.offer(f.id); openScreen('ask'); $('ask-who').textContent = f.name; $('ask-what').textContent = o.title; $('ask-text').textContent = o.text; $('ask-pay').textContent = `Prize: ${o.stars < 3 ? 'a star and ' : ''}${o.pay} clams`; $('ask-stars').textContent = '★'.repeat(o.stars) + '☆'.repeat(3 - o.stars);
+  $('ask-yes').onclick = () => { pause(); clearMessages(); adv.start(f.id); }; $('ask-yes').focus({ preventScroll: true }); Snd.fx.squeak(1.2 - f.size * 0.3);
+}
+// What the E key (or the button on a touch screen) would do right now
+function updateAct() {
+  let a = null;
+  if (state === 'play' && P.held <= 0) {
+    if (adv.canDig()) a = { text: 'Dig', go: () => adv.dig() };
+    else if (Math.hypot(P.x - shack.fx, P.z - shack.fz) < 2.1) a = { text: 'Shop', go: openShop };
+    else if (save.won && !adv.on) { let bd = 1.9; for (const f of FAMILY) if (f.status === 'home') { const d = Math.hypot(f.x - P.x, f.z - P.z); if (d < bd) { bd = d; a = { text: `Talk to ${f.name}`, go: () => askToPlay(f) }; } } }
+  }
+  const press = input.take('e'); if (a?.text !== act?.text) { show('act', !!a); if (a) $('act-text').textContent = a.text; } act = a; if (press && a) a.go();
+}
+function reward(n, star) {
+  alertQ.length = 0; alertNow = null;   // the prize matters more than whatever was waiting
+  save.earned = (save.earned ?? 0) + n; Snd.fx.gold(); setTimeout(Snd.fx.coins, 500); parts.sparkle(P.x, P.y + 0.8, P.z, 40, true); clamHud(); familyHud(); writeSave();
+  if (star?.total >= 15) { save.hat = 'crown'; wearHat(hero, 'crown'); writeSave(); alertMsg('All 15 stars! You won the star crown!'); for (let k = 0; k < 6; k++) setTimeout(() => parts.sparkle(P.x + Math.random() * 6 - 3, P.y + 2 + Math.random() * 2, P.z + Math.random() * 6 - 3, 40, k % 2), k * 450); }
+  else alertMsg(`${star ? `You won a star${star.time ? ` in ${star.time.toFixed(1)} seconds` : ''}!` : 'Well done!'} Here are ${n} clams.`);
+}
+
 // ─── The way home ────────────────────────────────────────────────────────────
 function updateHomeward(dt) {
-  const on = state === 'play' && FAMILY.some(f => f.status === 'with'), dx = props.den.x - P.x, dz = props.den.z - P.z, d = Math.hypot(dx, dz);
-  homeLight.update(dt, props.den.x, W.heightAt(props.den.x, props.den.z), props.den.z, d, on); show('homeward', on); if (!on) return;
+  const game = state === 'play' ? adv.hudLine() : null, on = state === 'play' && ([...FAMILY, ...guests].some(f => f.status === 'with') || game?.to === props.den), dx = props.den.x - P.x, dz = props.den.z - P.z, d = Math.hypot(dx, dz);
+  homeLight.update(dt, props.den.x, W.heightAt(props.den.x, props.den.z), props.den.z, d, on && (!game || game.to === props.den)); show('homeward', on || !!game); if (!on && !game) return;
+  const tag = $('homeward'); tag.className = game ? game.heat != null ? `heat${game.heat}` : 'game' : ''; $('home-arrow').classList.toggle('hidden', !!game && !game.to); $('home-name').textContent = game ? game.text : 'Home';
+  if (game) { $('home-far').textContent = ''; if (game.to) $('home-arrow').style.transform = `rotate(${(cam.yaw + Math.PI - Math.atan2(game.to.x - P.x, game.to.z - P.z)).toFixed(3)}rad)`; return; }
   $('home-arrow').style.transform = `rotate(${(cam.yaw + Math.PI - Math.atan2(dx, dz)).toFixed(3)}rad)`; $('home-far').textContent = d < 14 ? 'You\'re here!' : `${Math.round(d / 5) * 5} m`;
 }
 function fadeOut(fn) { fadeTo = 1; afterFade = fn; }
 
 const HEART = 'M12 21C5 15.4 2 11.9 2 7.9 2 5 4.2 3 6.8 3 8.900 3 10.900 4.200 12 6.300 13.100 4.200 15.100 3 17.200 3 19.800 3 22 5 22 7.900 22 11.900 19 15.400 12 21Z';
-function heartsHud() { const h = $('hearts'); h.replaceChildren(...Array.from({ length: HEARTS }, (_, i) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', HEART); p.setAttribute('fill', i < P.hearts ? '#e8624a' : '#1b3a40'); s.append(p); if (i >= P.hearts) s.setAttribute('class', 'off'); return s; })); }
-function clamHud() { $('clam-n').textContent = save.clams.length; $('clam-t').textContent = `of ${clams.items.length} clams`; const c = $('clams'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
-function familyHud() { $('family').replaceChildren(...FAMILY.map(f => { const d = document.createElement('div'), i = document.createElement('i'); i.textContent = f.status === 'lost' ? '?' : f.name[0]; i.style.setProperty('--c', f.col); d.className = f.status === 'lost' ? '' : f.status === 'with' ? 'with' : 'home'; d.append(i, f.name); return d; })); }
+function heartsHud() { const h = $('hearts'); h.replaceChildren(...Array.from({ length: maxHearts() }, (_, i) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', HEART); p.setAttribute('fill', i < P.hearts ? '#e8624a' : '#1b3a40'); s.append(p); if (i >= P.hearts) s.setAttribute('class', 'off'); return s; })); }
+function clamHud() { $('clam-n').textContent = purse(); $('clam-t').textContent = `clams (found ${save.clams.length} of ${clams.items.length})`; const c = $('clams'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
+function familyHud() { $('family').replaceChildren(...[...FAMILY, ...guests.filter(g => g.status === 'lost' || g.status === 'with')].map(f => { const d = document.createElement('div'), i = document.createElement('i'); i.textContent = f.status === 'lost' ? '?' : f.name[0]; i.style.setProperty('--c', f.col); d.className = f.status === 'lost' ? '' : f.status === 'with' ? 'with' : 'home'; d.append(i, f.name); if (save?.won && !f.guest) { const s = document.createElement('small'), n = adv.stars(f.id); s.textContent = '★'.repeat(n) + '☆'.repeat(3 - n); d.append(s); } return d; })); }
 
 // ─── Minimap ─────────────────────────────────────────────────────────────────
 let mapImg;
@@ -279,7 +369,12 @@ function drawMap() {
   const c = $('map'), g = c.getContext('2d'), R = c.width / 2, zoom = 1.05; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.width); g.save(); g.beginPath(); g.arc(R, R, R - 5, 0, 7); g.clip(); g.fillStyle = '#12424f'; g.fillRect(0, 0, c.width, c.width);
   g.translate(R, R); g.rotate(cam.yaw); g.scale(zoom, zoom); g.translate(-P.x, -P.z); g.drawImage(mapImg, -512, -512, 1024, 1024); g.restore();
   const mark = (x, z, col, label, ring, size = 13) => { const dx = (x - P.x) * zoom, dz = (z - P.z) * zoom, cs = Math.cos(cam.yaw), sn = Math.sin(cam.yaw); let mx = dx * cs - dz * sn, my = dx * sn + dz * cs; const l = Math.hypot(mx, my), lim = R - 20; if (l > lim) { mx *= lim / l; my *= lim / l; } g.fillStyle = col; g.strokeStyle = ring; g.lineWidth = 3; g.beginPath(); g.arc(R + mx, R + my, size, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.font = '700 16px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(label, R + mx, R + my + 1); };
-  { const home = FAMILY.some(f => f.status === 'with'); mark(props.den.x, props.den.z, home ? '#2fae5b' : '#2f6d44', '⌂', home ? '#ffffff' : '#dff0d8', home ? 17 + 3 * Math.sin(time * 4) : 13); } for (const f of FAMILY) if (f.status === 'lost') mark(f.lost.x, f.lost.z, '#b8472f', '?', '#ffe0a0');
+  if (adv.on?.id === 'finn' && adv.on.list[adv.on.done]) { const q = adv.on.list[adv.on.done], dx = (q.cx - P.x) * zoom, dz = (q.cz - P.z) * zoom, cs = Math.cos(cam.yaw), sn = Math.sin(cam.yaw); g.save(); g.beginPath(); g.arc(R, R, R - 5, 0, 7); g.clip(); g.fillStyle = 'rgba(255,196,60,.28)'; g.strokeStyle = '#ffc43c'; g.lineWidth = 4; g.setLineDash([12, 8]); g.beginPath(); g.arc(R + dx * cs - dz * sn, R + dx * sn + dz * cs, 34 * zoom, 0, 7); g.fill(); g.stroke(); g.restore(); if (Math.hypot(dx, dz) > R - 30) mark(q.cx, q.cz, '#b87a10', '✕', '#ffe0a0'); }
+  if (adv.on?.id === 'mum') for (const q of adv.on.list) if (!q.got) mark(q.x, q.z, '#8a45c0', '', '#ecd4ff', 7);
+  if (adv.on?.id === 'dad' && adv.on.list[adv.on.done]) { const q = adv.on.list[adv.on.done]; mark(q.x, q.z, '#e8482c', '', '#fff2d8', 10); }
+  if (findT > 0) for (const c of clams.items) if (!c.got && Math.hypot(c.x - P.x, c.z - P.z) < 150) mark(c.x, c.z, c.gold ? '#f2b544' : '#e9dcc8', '', '#5b4326', c.gold ? 9 : 6);
+  if (Math.hypot(shack.x - P.x, shack.z - P.z) > 4) mark(shack.x, shack.z, '#2b8a94', '$', '#ffe3a1', 12);
+  { const home = [...FAMILY, ...guests].some(f => f.status === 'with'); mark(props.den.x, props.den.z, home ? '#2fae5b' : '#2f6d44', '⌂', home ? '#ffffff' : '#dff0d8', home ? 17 + 3 * Math.sin(time * 4) : 13); } for (const f of [...FAMILY, ...guests]) if (f.status === 'lost') mark(f.lost.x, f.lost.z, '#b8472f', '?', '#ffe0a0');
   for (const s of wild.sharks) if (s.state !== 'hunt' && Math.hypot(s.x - P.x, s.z - P.z) < 80) mark(s.x, s.z, '#30343a', '▲', '#c9d2d6', 10);
   for (const s of [...wild.sharks, ...wild.big.bears, ...(wild.big.pack.state === 'roam' ? [] : wild.big.wolves)]) if (s.state === 'hunt' || s.state === 'chase' || s.state === 'watch' || s.i != null) mark(s.x, s.z, '#30343a', '!', '#ff6a50');
   if (Math.hypot(wild.big.pod.x - P.x, wild.big.pod.z - P.z) < 150) mark(wild.big.pod.x, wild.big.pod.z, '#10151a', 'O', '#ffffff');
@@ -327,9 +422,9 @@ function atmosphere() {
 let last = 0, acc = 0, cnt = 0, mapT = 0, slowN = 0, moodT = 0;
 function step(dt) {
   time += dt; U.uTime.value = time; if (state === 'play') { save.played += dt; updatePlayer(dt); } else if (state === 'title') { P.sit = false; P.idle = 0; P.speed = 0; }
-  const p = { ...P, cx: camera.position.x, cz: camera.position.z, depth: -W.heightAt(P.x, P.z), cover: W.biomeAt(P.x, P.z, 0) > 0.45 && P.y > 1, day: U.uNight.value < 0.5, calm: calmT > 0, fur: pipe.q.fur, safe: state !== 'play' || Math.hypot(P.x - props.den.x, P.z - props.den.z) < 22 };
-  if (!P.swim) p.depth = 0; calmT -= dt; if (state === 'play' && P.hearts < HEARTS && (mendT += dt) > 40) { mendT = 0; heal(1); }   // hearts slowly mend
-  wild.update(dt, p, hooks); updateFamily(dt); poseHero(dt); clams.update(time, state === 'play' ? P : { x: 0, y: -99, z: 0 }, camera.position, gotClam);
+  const p = { ...P, cx: camera.position.x, cz: camera.position.z, depth: -W.heightAt(P.x, P.z), cover: W.biomeAt(P.x, P.z, 0) > 0.45 && P.y > 1, day: U.uNight.value < 0.5, calm: calmT > 0 || stinkT > 0 || adv.calm, fur: pipe.q.fur, safe: state !== 'play' || Math.hypot(P.x - props.den.x, P.z - props.den.z) < 22 };
+  if (!P.swim) p.depth = 0; calmT -= dt; if (state === 'play' && P.hearts < maxHearts() && (mendT += dt) > 40) { mendT = 0; heal(1); }   // hearts slowly mend
+  wild.update(dt, p, hooks); updateFamily(dt); if (save) adv.update(dt); shack.update(dt, P, camera.position, Math.round(pipe.q.fur * 0.85)); updateBag(dt); poseHero(dt); clams.update(time, state === 'play' ? P : { x: 0, y: -99, z: 0 }, camera.position, gotClam);
   updateCamera(dt); camera.updateMatrixWorld();
   sky.update(state === 'title' ? 0 : dt, v1.set(P.x - Math.sin(cam.yaw) * sky.range * 0.45, P.y, P.z - Math.cos(cam.yaw) * sky.range * 0.45));
   atmosphere(); terrain.update(camera.position, pipe.q.lod); flora.update(camera.position); props.update(dt); parts.update(dt, pipe.a.height);
@@ -339,7 +434,7 @@ function step(dt) {
 
   hurt = Math.max(0, hurt - dt * 1.4); fade += (fadeTo - fade) * damp(5, dt); if (fadeTo === 1 && fade > 0.97) { afterFade?.(); afterFade = null; fadeTo = 0; }
   pipe.grade.uniforms.uHurt.value = Math.max(hurt, P.hearts === 1 && state === 'play' ? 0.28 + 0.12 * Math.sin(time * 4) : 0); pipe.grade.uniforms.uFade.value = fade;
-  updateMessages(dt); updateHomeward(dt);
+  updateMessages(dt); updateHomeward(dt); updateAct();
   const br = $('breath'); br.classList.toggle('hidden', P.air > AIR - 1); br.classList.toggle('low', P.air < 10); br.firstElementChild.style.transform = `scaleX(${clamp(P.air / AIR, 0, 1)})`;
   if ((mapT -= dt) < 0 && state !== 'title') { mapT = 0.05; drawMap(); }
   if ((moodT -= dt) < 0) { moodT = 0.25; const h = W.heightAt(P.x, P.z), f = W.biomeAt(P.x, P.z, 0), e = sky.elev, rising = sky.time < 0.5; Snd.ambient({ shore: clamp(1.1 - Math.abs(h - 0.5) / 14, 0.12, 1), wind: clamp(h / 45, 0, 1), under: !!U.uCamUnder.value, forest: f, night: U.uNight.value }); Snd.setMood(U.uCamUnder.value && P.y < -4 ? 'deep' : U.uNight.value > 0.6 ? 'night' : e < 0.03 ? 'dusk' : e < 0.26 && !rising ? 'sunset' : f > 0.5 && h > 2 ? 'forest' : 'day'); }
@@ -352,20 +447,21 @@ function frame(now) {
 
 // ─── Settings, saving, menus ─────────────────────────────────────────────────
 function setQuality(name) { opts.quality = name; store.set('otter2Options', opts); $('quality').value = name; const q = QUALITY[name]; pipe.auto = 1; pipe.cap = 1; pipe.setQuality(q); sky.setShadow(q.shadow, q.range); flora.setQuality(q); }
-function writeSave() { save.family = Object.fromEntries(FAMILY.map(f => [f.id, f.status === 'nesting' ? 'home' : f.status])); save.time = sky.time; store.set('otter2Save', save); show('resume-save', true); }
+function writeSave() { save.family = Object.fromEntries(FAMILY.map(f => [f.id, save.won || f.status === 'nesting' ? 'home' : f.status])); save.time = sky.time; store.set('otter2Save', save); show('resume-save', true); }
 function begin(s) {
-  clearMessages(); save = s; Snd.start(); applyCoat(save.coat); clams.items.forEach(c => { c.got = save.clams.includes(c.i); }); P.hearts = HEARTS; P.turbo = 0; P.inv = 0;
+  clearMessages(); if (adv.on) adv.stop(); guests.forEach(f => { f.status = 'gone'; }); save = s; save.bag ??= {}; save.hats ??= []; save.stars ??= {}; stinkT = findT = 0; Snd.start(); applyCoat(save.coat); wearHat(hero, save.hat); clams.items.forEach(c => { c.got = save.clams.includes(c.i); }); P.hearts = maxHearts(); P.turbo = 0; P.inv = 0;
   FAMILY.forEach(f => { f.status = save.family?.[f.id] ?? 'lost'; if (f.status === 'home') { f.x = f.nest.x; f.z = f.nest.z; } else { f.x = f.lost.x; f.z = f.lost.z; } f.speed = 0; });
   goHome(); FAMILY.forEach(f => { if (f.status === 'with') { f.x = P.x; f.z = P.z; f.y = P.y; } });
-  if (save.time != null) sky.time = save.time; sky.envAge = 1e9; heartsHud(); clamHud(); familyHud(); screen(null); show('hud'); state = 'play'; input.enable(true); input.look.idle = 0; writeSave();
+  if (save.time != null) sky.time = save.time; sky.envAge = 1e9; heartsHud(); clamHud(); familyHud(); bagHud(); screen(null); show('hud'); state = 'play'; input.enable(true); input.look.idle = 0; writeSave();
   if (!save.played) speak(save.name, 'Everyone\'s gone! I can follow their scent, though. The red marks on my map must be them. Golden lights will show me where they are.');
   else if (FAMILY.some(f => f.status === 'with')) alertMsg('Follow the green light to take everyone home.');
+  else if (save.won) inviteToPlay();
 }
 function applyCoat(id) { const c = COATS.find(q => q.id === id) ?? COATS[0]; hero.setCoat(c); opts.coat = c.id; for (const b of $('coats').children) b.setAttribute('aria-checked', b.dataset.id === c.id); }
 function pause(force) {
-  if (state === 'play') { state = 'paused'; input.enable(false); screen('paused'); Snd.suspend(true); $('unpause').focus(); } else if (state === 'paused' && force !== true) { state = 'play'; screen(null); input.enable(true); Snd.suspend(false); last = performance.now(); }
+  if (state === 'play') { state = 'paused'; input.enable(false); show('stop-game', !!adv.on); screen('paused'); Snd.suspend(true); $('unpause').focus(); } else if (state === 'paused' && force !== true) { state = 'play'; screen(null); show('hud'); input.enable(true); Snd.suspend(false); last = performance.now(); }
 }
-function toTitle() { state = 'title'; show('hud', false); screen('title'); Snd.suspend(false); goHome(); sky.time = 0.315; sky.envAge = 1e9; $('play').textContent = 'Begin the journey'; }
+function toTitle() { if (adv.on) adv.stop(); state = 'title'; show('hud', false); screen('title'); Snd.suspend(false); goHome(); sky.time = 0.315; sky.envAge = 1e9; $('play').textContent = 'Begin the journey'; }
 function menus() {
   $('speech').onclick = nextSpeech; addEventListener('keydown', e => { if (e.code === 'Enter' && state === 'play' && speechT > 0) nextSpeech(); });
   $('name').value = opts.name ?? '';
@@ -376,7 +472,8 @@ function menus() {
   $('resume-save').onclick = () => { const s = store.get('otter2Save', null); if (s) begin(s); };
   const old = store.get('otter2Save', null); if (old) { show('resume-save'); $('resume-save').textContent = `Continue as ${old.name}`; }
   $('unpause').onclick = () => pause(); $('pause-btn').onclick = () => pause(); $('quit').onclick = () => { writeSave(); $('resume-save').textContent = `Continue as ${save.name}`; toTitle(); };
-  $('roam').onclick = () => { state = 'play'; screen(null); input.enable(true); }; $('again').onclick = () => begin(fresh());
+  $('roam').onclick = () => { state = 'play'; screen(null); input.enable(true); familyHud(); inviteToPlay(); };
+  $('act').onclick = () => { if (act) act.go(); }; $('shop-close').onclick = $('ask-no').onclick = () => pause(); $('stop-game').onclick = () => { adv.stop(); pause(); alertMsg('Game stopped. Talk to your family to play again.'); }; $('again').onclick = () => begin(fresh());
   $('quality').onchange = e => { slowN = 0; setQuality(e.target.value); };
   for (const [id, k] of [['v-music', 'music'], ['v-sfx', 'sfx'], ['v-sens', 'sens']]) { $(id).value = opts[k]; $(id).oninput = e => { opts[k] = +e.target.value; if (k === 'sens') input.sens = opts.sens; else Snd.setVolume(k, opts[k]); store.set('otter2Options', opts); }; if (k !== 'sens') Snd.setVolume(k, opts[k]); }
   input.sens = opts.sens;
@@ -384,7 +481,7 @@ function menus() {
 }
 
 // Handles used by the automated checks
-const api = { adapt: true, frozen: false, ready: false, P, W, U, FAMILY, step, cam, get state() { return state; }, get hero() { return hero; }, get wild() { return wild; }, get sky() { return sky; }, get clams() { return clams; }, get input() { return input; }, get pipe() { return pipe; }, camera: () => camera, render: () => pipe.render(sky.exposure), place };
+const api = { get adv() { return adv; }, get shack() { return shack; }, get save() { return save; }, get act() { return act; }, get cam() { return cam; }, guests, purse: () => purse(), openShop: () => openShop(), adapt: true, frozen: false, ready: false, P, W, U, FAMILY, step, get state() { return state; }, get hero() { return hero; }, get wild() { return wild; }, get sky() { return sky; }, get clams() { return clams; }, get input() { return input; }, get pipe() { return pipe; }, camera: () => camera, render: () => pipe.render(sky.exposure), place };
 window.otter2 = api;
 
 async function boot() {
@@ -405,7 +502,8 @@ async function boot() {
   await prog(0.52, 'Planting the forest'); const fol = paintFoliage(an); sky = new Sky(renderer, scene); terrain = new Terrain(scene, tex); water = new Water(); flora = new Flora(renderer, scene, tex, fol, an);
   await prog(0.68, 'Building the lighthouse'); props = new Props(scene, water, tex, flora); clams = new Clams(scene); parts = new Particles(scene);
   await prog(0.76, 'Waking the wildlife'); wild = new Wildlife(scene);
-  await prog(0.84, 'Combing the otters'); hero = new Otter(scene, { size: SIZE_P, headScale: 1.08 }); buildFamily(); drawMapImage();
+  await prog(0.84, 'Combing the otters'); hero = new Otter(scene, { size: SIZE_P, headScale: 1.08 }); buildFamily(); drawMapImage(); shack = new Shack(scene, props);
+  adv = new Adventures(scene, water, { p: P, family: FAMILY, guests, den: props.den, water, parts, snd: Snd.fx, save: () => save, say: speak, alert: alertMsg, fade: fadeOut, hud: () => { if (save) familyHud(); }, reward, playing: () => state === 'play', danger: (x, z) => [...wild.big.bears, ...wild.big.wolves].some(b => Math.hypot(b.home[0] - x, b.home[1] - z) < 55) });
   input = new Input(view, pause); pipe = new Pipeline(renderer, scene, camera, water); setQuality(opts.quality); menus(); save = { name: 'Otto', clams: [], played: 0, family: {} };
   await prog(0.93, 'Letting the light in'); toTitle(); screen('loading'); fade = fadeTo = 0; step(0.016); pipe.render(sky.exposure);
   await prog(1); screen('title'); api.ready = true; requestAnimationFrame(t => { last = t; frame(t); });

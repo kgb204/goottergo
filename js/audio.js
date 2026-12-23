@@ -104,5 +104,9 @@ export const fx = {
   found: () => [60, 64, 67, 72, 76, 79].forEach((n, i) => { beep(midi(n), 'triangle', 0.7, 0.13, null, i * 0.11); beep(midi(n + 12), 'sine', 0.8, 0.06, null, i * 0.11 + 0.03); }),
   squeak: (p = 1) => { beep(1150 * p, 'sine', 0.13, 0.10, 1750 * p); beep(1350 * p, 'sine', 0.18, 0.09, 1050 * p, 0.17); },
   bubble: () => beep(300 + Math.random() * 300, 'sine', 0.09, 0.035, 900),
+  giggle: (v = 1, p = 1) => [0, 0.11, 0.22, 0.35].forEach((d, i) => beep((1250 - i * 90) * p, 'sine', 0.09, 0.09 * v, (1600 - i * 120) * p, d)),
+  coins: () => [0, 0.07, 0.15].forEach((d, i) => beep([1568, 1976, 2637][i], 'triangle', 0.18, 0.09, null, d)),
+  gulp: () => { beep(260, 'sine', 0.12, 0.16, 420); beep(300, 'sine', 0.14, 0.16, 520, 0.15); },
+  nope: () => beep(220, 'triangle', 0.22, 0.12, 165),
   click: () => beep(620, 'triangle', 0.06, 0.08, 780),
 };

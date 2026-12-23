@@ -71,6 +71,32 @@ dl.keys dt { font-weight: 700; color: var(--sun); }
 #homeward { position: absolute; right: max(1rem, env(safe-area-inset-right)); top: calc(max(1rem, env(safe-area-inset-top)) + 176px); width: 168px; display: flex; align-items: center; justify-content: center; gap: .5rem; padding: .35rem .6rem; border-radius: 12px; background: rgb(20 92 50 / .82); border: 2px solid #8fd694; font-size: 1rem; }
 #home-arrow { flex: none; width: 1.7rem; height: 1.7rem; fill: #c9ffd4; }
 
+#homeward.game { background: rgb(120 76 8 / .85); border-color: #ffc95f; } #homeward.game svg { fill: #ffe3a1; }
+#homeward.heat0, #homeward.heat1, #homeward.heat2, #homeward.heat3, #homeward.heat4 { font-size: 1.15rem; border-color: #fff; }
+#homeward.heat0 { background: #1d4e89; } #homeward.heat1 { background: #2b7a94; } #homeward.heat2 { background: #a8681a; } #homeward.heat3 { background: #c4481f; } #homeward.heat4 { background: #c01f1f; }
+#family small { display: block; color: var(--sun); font-size: .8rem; line-height: 1; letter-spacing: .05em; }
+
+/* Bag of power-ups, and the button for talking, shopping and digging */
+kbd { font: 700 .8rem/1 system-ui, sans-serif; display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; padding: 0 .3rem; border-radius: 5px; background: var(--ink); color: #10292e; text-shadow: none; }
+.art { position: relative; display: block; } .art svg { display: block; width: 100%; height: 100%; }
+#bag { position: absolute; left: max(1.1rem, env(safe-area-inset-left)); top: calc(max(1rem, env(safe-area-inset-top)) + 6.6rem); display: flex; flex-wrap: wrap; gap: .45rem; max-width: 17rem; }
+#bag > * { position: relative; width: 3.3rem; height: 3.3rem; padding: .35rem; border-radius: 12px; border: 1px solid var(--line); background: rgb(8 28 33 / .55); pointer-events: auto; }
+#bag .art { width: 1.9rem; height: 1.9rem; margin: 0 auto; } #bag b { position: absolute; right: .3rem; bottom: .1rem; font-size: .8rem; line-height: 1.2; } #bag kbd { position: absolute; left: -.3rem; top: -.3rem; min-width: 1.1rem; height: 1.1rem; font-size: .7rem; }
+#bag .live { border: 2px solid var(--sun); background: rgb(120 76 8 / .75); }
+#act { position: absolute; left: 50%; bottom: 25%; transform: translateX(-50%); pointer-events: auto; display: flex; align-items: center; gap: .6rem; padding: .6rem 1.2rem; font-size: 1.2rem; background: var(--sun); border-color: #fff3cf; color: #2b1c05; box-shadow: 0 3px 14px rgb(0 0 0 / .35); text-shadow: none; }
+.touch kbd { display: none; }
+
+#screens #shop { justify-content: flex-start; padding-top: 0; }
+#shop header { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1.2rem; margin-top: auto; padding: max(1rem, env(safe-area-inset-top)) 0 .8rem; background: #14383f; } #shop header > div { flex: 1 1 15rem; } #shop-list { margin-bottom: auto; } #screens #shop > * { max-width: 54rem; }
+#screens #shop { background: #14383f; } #screens #ask { background: linear-gradient(90deg, rgb(8 28 33 / .84) 0, rgb(8 28 33 / .7) 58rem, rgb(8 28 33 / .3)); }
+#shop-say { font-size: 1.1rem; min-height: 1.6em; } #shop-purse { flex: none; white-space: nowrap; font: 700 1.3rem Georgia, serif; color: var(--sun); }
+#shop-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18.5rem), 1fr)); gap: .6rem; }
+#shop-list button { display: grid; grid-template-columns: 2.6rem 1fr auto; align-items: center; gap: .75rem; text-align: left; padding: .55rem .75rem; line-height: 1.25; }
+#shop-list .art { width: 2.6rem; height: 2.6rem; } #shop-list em { position: absolute; right: -.45rem; bottom: -.3rem; font: 700 .8rem system-ui; background: var(--deep); border-radius: 6px; padding: 0 .25rem; }
+#shop-list small { display: block; font-weight: 400; font-size: .86rem; opacity: .88; } #shop-list i { font: 700 .92rem system-ui; color: var(--sun); text-align: right; max-width: 4.6rem; }
+#shop-list .cant { background: rgb(246 241 228 / .03); } #shop-list .cant i { color: #d9b9a8; } #shop-list .own i { color: #8fd694; }
+#ask-stars { font-size: 2rem; line-height: 1; color: var(--sun); letter-spacing: .1em; } .said b { display: block; color: var(--sun); font: 700 1.15rem Georgia, serif; } .said { font-size: 1.2rem; } #ask-pay { font-weight: 600; }
+
 /* Touch controls */
 #stick, #pads { display: none; }
 .touch #stick { display: block; position: absolute; left: 6.5rem; top: calc(100% - 7rem); width: 7rem; height: 7rem; margin: -3.5rem; border-radius: 50%; border: 2px solid var(--line); background: rgb(8 28 33 / .22); opacity: .55; }
@@ -82,7 +108,9 @@ dl.keys dt { font-weight: 700; color: var(--sun); }
 #pads .down { background: rgb(242 181 68 / .6); }
 .touch #homeward { width: auto; left: max(1.1rem, env(safe-area-inset-left)); right: auto; top: calc(max(1rem, env(safe-area-inset-top)) + 5.6rem); font-size: .9rem; padding: .2rem .6rem; }
 .touch #alert { max-width: calc(100vw - 27rem); font-size: 1.1rem; }
-@media (orientation: portrait) { .touch #homeward { top: calc(max(1rem, env(safe-area-inset-top)) + 8.1rem); } .touch #alert { max-width: 90vw; top: max(22%, 11.8rem); } }
+@media (orientation: portrait) { .touch #homeward { top: calc(max(1rem, env(safe-area-inset-top)) + 8.4rem); } .touch #alert { max-width: 90vw; top: max(22%, 14.6rem); } .touch #act { bottom: 17rem; } }
+.touch #bag { top: calc(max(1rem, env(safe-area-inset-top)) + 8.1rem); max-width: 50vw; } .touch #bag > * { width: 2.8rem; height: 2.8rem; } .touch #bag .art { width: 1.6rem; height: 1.6rem; } .touch #act { bottom: 32%; }
+@media (orientation: portrait) { .touch #bag { top: calc(max(1rem, env(safe-area-inset-top)) + 10.7rem); max-width: 88vw; } .touch #act { bottom: 17rem; } }
 .touch #speech { bottom: max(1rem, env(safe-area-inset-bottom)); width: min(24rem, calc(100vw - 27rem)); font-size: .92rem; padding: .6rem 1rem; }
 @media (orientation: portrait) { .touch #speech { bottom: 14rem; width: 88vw; } }
 
@@ -90,6 +118,7 @@ dl.keys dt { font-weight: 700; color: var(--sun); }
   #map { width: 112px; height: 112px; } #pause-btn { right: max(1rem, env(safe-area-inset-right)); top: calc(max(1rem, env(safe-area-inset-top)) + 120px); }
   #homeward { width: auto; left: max(1.1rem, env(safe-area-inset-left)); right: auto; top: calc(max(1rem, env(safe-area-inset-top)) + 8.1rem); font-size: .9rem; padding: .2rem .6rem; }
   #family { top: auto; left: max(1.1rem, env(safe-area-inset-left)); transform: none; top: calc(max(1rem, env(safe-area-inset-top)) + 5.6rem); gap: .4rem; } #family div { font-size: 0; } #family i { width: 1.9rem; height: 1.9rem; font-size: .9rem; }
+  #screens #shop h2 { font-size: 1.6rem; } #screens #shop #shop-say { font-size: 1rem; } #shop header > div { flex-basis: 100%; } #shop-purse { flex: 1; font-size: 1.15rem; }
   #screens section { background: rgb(8 28 33 / .74); } dl.keys { grid-template-columns: auto 1fr; }
 }
 @media (max-height: 520px) { #screens section { justify-content: flex-start; } h1 { font-size: 2.3rem; } }
