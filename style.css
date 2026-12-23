@@ -245,7 +245,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  margin: 4px 0 8px;
+  margin: 4px 0 24px;   /* room for the names under the swatches */
 }
 .otter-type-label {
   font-size: 0.85rem;
@@ -254,11 +254,14 @@ body {
 }
 #otter-type-swatches {
   display: flex;
-  gap: 10px;
+  gap: 18px;
 }
 .otter-swatch {
+  flex: none;
   width: 34px;
   height: 34px;
+  margin: 0;
+  padding: 0;            /* the shared button padding stretched these into ovals */
   border-radius: 50%;
   border: 3px solid rgba(255,255,255,0.2);
   cursor: pointer;
@@ -469,7 +472,6 @@ button:active { filter: brightness(0.95); transform: translateY(1px); }
   .tagline { margin-bottom: 10px; }
   .name-input-row { margin: 8px 0 2px; }
   .otter-type-row { margin: 2px 0 4px; }
-  .otter-swatch { width: 28px; height: 28px; }
   .otter-swatch-tip { display: none; }
   .controls-box { margin: 8px 0 12px; padding: 8px 14px; }
 }
