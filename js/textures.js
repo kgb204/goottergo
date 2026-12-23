@@ -1,7 +1,7 @@
 // All textures are generated at load time: tiling ground materials are baked on
 // the GPU, foliage is painted on a 2D canvas. Nothing is downloaded.
-import * as T from '../vendor/three.bundle.min.js?v=5';
-import { mkRng } from './noise.js?v=5';
+import * as T from '../vendor/three.bundle.min.js?v=6';
+import { mkRng } from './noise.js?v=6';
 
 const NOISE_GLSL = /* glsl */`
 precision highp float; precision highp int;

@@ -1,6 +1,6 @@
 // Organic modelling: describe a body as smoothly-blended primitives, extract a
 // mesh with surface nets, and derive skin weights from the same primitives.
-import * as T from '../vendor/three.bundle.min.js?v=5';
+import * as T from '../vendor/three.bundle.min.js?v=6';
 
 // Primitive: { a:[x,y,z], b:[x,y,z], r1, r2, bone, k, sq:[sx,sy,sz] } — a round cone,
 // or an ellipsoid when `e` (radii) is given instead of b.
