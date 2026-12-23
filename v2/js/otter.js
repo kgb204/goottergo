@@ -1,0 +1,297 @@
+// The otters: one sculpted, skinned body shared by everybody, covered in shell fur,
+// with fully procedural animation for running, swimming, diving and floating.
+import * as T from '../vendor/three.bundle.min.js?v=1';
+import { U, patch } from './shared.js?v=1';
+import { sculpt } from './sculpt.js?v=1';
+import { clamp, lerp, damp, smooth } from './noise.js?v=1';
+
+export const COATS = [
+  { id: 'brown', name: 'Brown', back: '#64452f', belly: '#c4a27c' },
+  { id: 'gray', name: 'Gray', back: '#6c6a68', belly: '#c9c4bc' },
+  { id: 'golden', name: 'Golden', back: '#9a6c34', belly: '#e6cb96' },
+  { id: 'dark', name: 'Dark', back: '#38241a', belly: '#8d684c' },
+  { id: 'snow', name: 'Snowy', back: '#b9ae9e', belly: '#efe8dc' },
+];
+
+// Bind pose, facing +z, feet on y = 0
+const J = {
+  hips: [0, 0.235, -0.27], spine: [0, 0.255, -0.07], chest: [0, 0.25, 0.13], neck: [0, 0.29, 0.27], head: [0, 0.365, 0.385],
+  tail1: [0, 0.215, -0.42], tail2: [0, 0.165, -0.60], tail3: [0, 0.12, -0.78],
+  armL: [0.085, 0.19, 0.15], foreL: [0.105, 0.105, 0.125], handL: [0.108, 0.03, 0.155],
+  armR: [-0.085, 0.19, 0.15], foreR: [-0.105, 0.105, 0.125], handR: [-0.108, 0.03, 0.155],
+  legL: [0.085, 0.19, -0.27], shinL: [0.118, 0.115, -0.205], footL: [0.122, 0.035, -0.285],
+  legR: [-0.085, 0.19, -0.27], shinR: [-0.118, 0.115, -0.205], footR: [-0.122, 0.035, -0.285],
+};
+const PARENT = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck', tail1: 'hips', tail2: 'tail1', tail3: 'tail2', armL: 'chest', foreL: 'armL', handL: 'foreL', armR: 'chest', foreR: 'armR', handR: 'foreR', legL: 'hips', shinL: 'legL', footL: 'shinL', legR: 'hips', shinR: 'legR', footR: 'shinR' };
+const NAMES = Object.keys(J), B = Object.fromEntries(NAMES.map((n, i) => [n, i]));
+
+function bodyPrims() {
+  const p = [
+    { chain: [[0, 0.105, -0.95, 0.010, B.tail3, 0.62], [0, 0.120, -0.78, 0.033, B.tail3, 0.68], [0, 0.162, -0.61, 0.052, B.tail2, 0.78], [0, 0.203, -0.46, 0.080, B.tail1, 0.9], [0, 0.228, -0.32, 0.118, B.hips, 1],
+      [0, 0.244, -0.18, 0.131, B.hips, 1], [0, 0.246, -0.04, 0.130, B.spine, 1], [0, 0.243, 0.10, 0.120, B.chest, 1], [0, 0.268, 0.22, 0.102, B.chest, 1], [0, 0.312, 0.315, 0.087, B.neck, 1], [0, 0.360, 0.395, 0.080, B.head, 1]], k: 0.05 },
+    // Head: broad flat skull, puffy whisker pads, small rounded ears
+    { a: [0, 0.383, 0.408], e: [0.087, 0.070, 0.092], bone: B.head, k: 0.04 },
+    { a: [0, 0.392, 0.44], b: [0, 0.372, 0.50], r1: 0.046, r2: 0.028, bone: B.head, k: 0.03 },
+    { a: [0.052, 0.356, 0.432], e: [0.042, 0.038, 0.050], bone: B.head, k: 0.03 }, { a: [-0.052, 0.356, 0.432], e: [0.042, 0.038, 0.050], bone: B.head, k: 0.03 },
+    { a: [0.021, 0.352, 0.500], e: [0.031, 0.026, 0.031], bone: B.head, k: 0.012 }, { a: [-0.021, 0.352, 0.500], e: [0.031, 0.026, 0.031], bone: B.head, k: 0.012 },
+    { a: [0, 0.329, 0.483], e: [0.028, 0.018, 0.034], bone: B.head, k: 0.014 },
+    { a: [0.040, 0.396, 0.478], e: [0.0185, 0.0165, 0.013], bone: B.head, k: 0.012, cut: 1 }, { a: [-0.040, 0.396, 0.478], e: [0.0185, 0.0165, 0.013], bone: B.head, k: 0.012, cut: 1 },
+    { a: [0.077, 0.424, 0.385], e: [0.021, 0.022, 0.010], bone: B.head, k: 0.012 }, { a: [-0.077, 0.424, 0.385], e: [0.021, 0.022, 0.010], bone: B.head, k: 0.012 },
+  ];
+  for (const [s, L] of [[1, 'L'], [-1, 'R']]) {
+    const m = v => [v[0] * s, v[1], v[2]];
+    p.push(
+      { a: m([0.070, 0.215, 0.14]), b: J['fore' + L], r1: 0.062, r2: 0.040, bone: B['arm' + L], k: 0.035 },
+      { a: J['fore' + L], b: J['hand' + L], r1: 0.038, r2: 0.027, bone: B['fore' + L], k: 0.02 },
+      { a: m([0.110, 0.020, 0.178]), e: [0.031, 0.017, 0.036], bone: B['hand' + L], k: 0.015 },
+      { a: m([0.070, 0.20, -0.28]), b: J['shin' + L], r1: 0.088, r2: 0.056, bone: B['leg' + L], k: 0.04 },
+      { a: J['shin' + L], b: J['foot' + L], r1: 0.050, r2: 0.028, bone: B['shin' + L], k: 0.025 },
+      { a: m([0.126, 0.018, -0.235]), e: [0.040, 0.014, 0.066], bone: B['foot' + L], k: 0.018 },
+    );
+    for (let t = 0; t < 5; t++) {
+      const q = (t - 2) / 2;
+      p.push({ a: m([0.110 + q * 0.018, 0.014, 0.195]), b: m([0.110 + q * 0.029, 0.010, 0.226 - Math.abs(q) * 0.010]), r1: 0.009, r2: 0.0072, bone: B['hand' + L], k: 0.006 });
+      p.push({ a: m([0.126 + q * 0.024, 0.013, -0.20]), b: m([0.126 + q * 0.040, 0.009, -0.150 - Math.abs(q) * 0.014]), r1: 0.010, r2: 0.0078, bone: B['foot' + L], k: 0.010 });
+    }
+  }
+  return p;
+}
+
+// Per-vertex colouring and fur length
+function furData(g) {
+  const p = g.attributes.position, n = g.attributes.normal, a = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) {
+    const x = Math.abs(p.getX(i)), y = p.getY(i), z = p.getZ(i), ny = n.getY(i);
+    // Pale face, throat and belly
+    let pale = smooth(0.15, -0.65, ny) * smooth(-0.42, -0.2, z) * (z < 0.3 ? smooth(0.05, 0.13, y) : 1);
+    if (z > 0.30) pale = Math.max(pale, smooth(0.392, 0.352, y + (0.48 - z) * 0.28) * smooth(0.29, 0.40, z) * 0.95);
+    pale = Math.max(pale, smooth(0.012, 0.0, Math.hypot(x - 0.040, y - 0.407, (z - 0.478) * 0.6) - 0.014) * 0.6);
+    // Fur length: plush body, short face, bare paws, nose and eye sockets
+    let len = 1;
+    if (z > 0.33) len = lerp(0.72, 0.17, smooth(0.36, 0.49, z));
+    if (y < 0.12 && z > -0.36) len *= lerp(0.12, 1, smooth(0.02, 0.12, y));
+    if (z < -0.6) len *= 0.8;
+    const eye = Math.hypot(x - 0.040, y - 0.396, z - 0.482); len *= smooth(0.016, 0.034, eye);
+    const ear = Math.hypot(x - 0.077, y - 0.428, z - 0.385); len *= lerp(0.28, 1, smooth(0.018, 0.034, ear));
+    const nose = Math.hypot(x, (y - 0.374) * 1.2, z - 0.525); len *= smooth(0.010, 0.026, nose);
+    const bare = Math.max(smooth(0.030, 0.012, y) * (z > -0.36 ? 1 : 0), smooth(0.024, 0.016, eye), smooth(0.021, 0.012, nose));
+    const ao = clamp(0.55 + 0.45 * smooth(0.02, 0.22, y + (ny > 0 ? 0.12 : 0)), 0, 1) * (ear < 0.02 && n.getZ(i) > 0.3 ? 0.55 : 1);
+    a.set([pale, len, bare, ao], i * 4);
+  }
+  g.setAttribute('aFur', new T.BufferAttribute(a, 4));
+  g.computeBoundingSphere(); g.boundingSphere.radius *= 1.6;
+  return g;
+}
+
+let SHARED = null;
+function shared() {
+  if (SHARED) return SHARED;
+  const g = furData(sculpt(bodyPrims(), 0.0125, { sigma: 0.02, bones: NAMES.length }));
+  const coarse = furData(sculpt(bodyPrims(), 0.0195, { sigma: 0.02, bones: NAMES.length }));   // fur shells need far fewer triangles
+  const shell = new T.InstancedBufferGeometry();
+  for (const k in coarse.attributes) shell.setAttribute(k, coarse.attributes[k]);
+  shell.setIndex(coarse.index); shell.boundingSphere = coarse.boundingSphere;
+  shell.setAttribute('aShell', new T.InstancedBufferAttribute(new Float32Array(Array.from({ length: 40 }, (_, i) => i)), 1));
+
+  // Face details, attached to the head bone
+  const eye = new T.SphereGeometry(0.0152, 24, 16), nose = new T.SphereGeometry(1, 18, 12);
+  { const q = nose.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i); const nos = Math.exp(-((Math.abs(x) - 0.5) ** 2 + (y + 0.12) ** 2) * 22) * (z > 0 ? 0.42 : 0); q.setXYZ(i, x * 0.0185 * (1 + y * 0.28), y * 0.0125, z * 0.0125 * (1 - nos)); } nose.computeVertexNormals(); }
+  const wp = [], wi = [];
+  for (const s of [-1, 1]) for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+    const o = new T.Vector3(s * (0.024 + c * 0.0062), 0.362 - r * 0.0085, 0.522 - c * 0.0075), d = new T.Vector3(s * (0.75 + c * 0.1), 0.12 - r * 0.24, 0.45 - c * 0.17).normalize(), L = 0.062 + c * 0.014, base = wp.length / 3;
+    for (let k = 0; k <= 6; k++) { const t = k / 6, w = 0.00062 * (1 - t * 0.85), q = o.clone().addScaledVector(d, L * t); q.y -= t * t * 0.020; wp.push(q.x, q.y - w, q.z, q.x, q.y + w, q.z, q.x, q.y, q.z + w * 1.5); if (k) for (let e = 0; e < 3; e++) { const A = base + (k - 1) * 3, f = (e + 1) % 3; wi.push(A + e, A + f, A + 3 + e, A + f, A + 3 + f, A + 3 + e); } }
+  }
+  const whisk = new T.BufferGeometry(); whisk.setAttribute('position', new T.Float32BufferAttribute(wp, 3)); whisk.setIndex(wi); whisk.computeVertexNormals();
+  return (SHARED = {
+    skin: g, shell, eye, nose, whisk,
+    eyeMat: new T.MeshPhysicalMaterial({ color: 0x0d0704, roughness: 0.22, specularIntensity: 0.35, clearcoat: 0.45, clearcoatRoughness: 0.04 }),
+    noseMat: new T.MeshStandardMaterial({ color: 0x15100e, roughness: 0.32 }),
+    whiskMat: new T.MeshStandardMaterial({ color: 0xe8dfd0, roughness: 0.5 }),
+  });
+}
+
+const COMMON_V = 'attribute vec4 aFur; varying vec4 vFur; varying vec3 vBind;';
+function furMaterials(coat, u) {
+  const cols = { uBack: { value: new T.Color(coat.back) }, uBelly: { value: new T.Color(coat.belly) } };
+  const colour = `
+    vec3 furCol(float h){ float mot=texture2D(uNoise,vBind.xz*2.3+vBind.y).r-.5; float pale=smoothstep(.12,.88,vFur.x+mot*.35); vec3 c=mix(uBack,uBelly,pale); c*=.88+mot*.5; 
+      c*=mix(.46,1.10,h); c=mix(c,c*vec3(1.12,1.10,1.02)+.010,smoothstep(.72,1.,h)*.5); c*=mix(1.,.46,uWet); return c*vFur.w; }`;
+  const uni = { ...cols, ...u, uNoise: U.uNoise, uSunDir: U.uSunDir, uSunCol: U.uSunCol };
+  const skin = patch(new T.MeshStandardMaterial({ roughness: 0.62 }), {
+    key: 'otter-skin', uniforms: uni, vPars: COMMON_V, v: { begin_vertex: 'vFur=aFur; vBind=position;' },
+    fPars: `varying vec4 vFur; varying vec3 vBind; uniform vec3 uBack,uBelly; uniform float uWet; uniform sampler2D uNoise; ${colour}`,
+    f: { map_fragment: 'vec3 fc=furCol(.25); vec3 sk=mix(uBack*.32,vec3(.055,.040,.036),.65); diffuseColor.rgb=mix(fc,sk,vFur.z);', roughnessmap_fragment: 'roughnessFactor=mix(mix(.8,.5,uWet),.42,vFur.z);' },
+  });
+  const fur = patch(new T.MeshStandardMaterial({ roughness: 0.7, alphaToCoverage: true }), {
+    key: 'otter-fur', uniforms: uni,
+    vPars: COMMON_V + 'attribute float aShell; varying float vH; uniform float uShells,uLen,uWet; uniform vec3 uDrag;',
+    v: {
+      begin_vertex: `vFur=aFur; vBind=position; float h=(aShell+1.)/uShells; vH=h;
+        vec3 comb=vec3(sign(position.x)*.10,-.42,-1.); if(position.z>.42) comb=vec3(sign(position.x)*.6,-.15,-1.); if(abs(position.x)>.085&&position.y<.16) comb=vec3(0.,-1.,-.25);
+        comb-=normal*dot(comb,normal); float L=uLen*aFur.y*mix(1.,.55,uWet); vec3 dir=normal*(h-.32*h*h)+(comb*(.95+uWet*.5)+uDrag)*h*h*.80; transformed+=dir*L;`,
+    },
+    fPars: `varying vec4 vFur; varying vec3 vBind; varying float vH; uniform vec3 uBack,uBelly,uSunDir,uSunCol; uniform float uWet,uShells; uniform sampler2D uNoise; ${colour}
+      vec3 h33(vec3 p){ uvec3 v=uvec3(ivec3(p)+4096); v=v*1664525u+1013904223u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; v^=v>>16u; v.x+=v.y*v.z; v.y+=v.z*v.x; v.z+=v.x*v.y; return vec3(v)*(1./4294967295.); }
+      // Strand coverage: each cell of a fine lattice over the skin grows one hair
+      float strands(float f,float h){ vec3 q=vBind*f, i=floor(q), r=h33(i); vec3 d=fract(q)-.5-(r-.5)*.45; float tall=.42+.58*r.x; float t=h/tall; return t>1.?0.:smoothstep(0.,.18,(.62*(1.-t*t*.86))-length(d)*.92); }`,
+    f: {
+      map_fragment: `if(vFur.y<.02) discard; float px=length(fwidth(vBind)); float f=clamp(.62/max(px,1e-5),110.,620.); float lv=log2(f/110.); float f0=110.*exp2(floor(lv)); 
+        float s=mix(strands(f0,vH),strands(f0*2.,vH),fract(lv)); if(uWet>.01) s=mix(s,s*smoothstep(.15,.5,strands(75.,vH*.9)+.25*(1.-vH)),uWet*.85);
+        
+        #ifdef ALPHA_TO_COVERAGE
+          diffuseColor.a=smoothstep(.02,.62,s); if(diffuseColor.a<.05) discard;
+        #else
+          if(s<.34) discard;
+        #endif
+        diffuseColor.rgb=mix(furCol(vH),vec3(.055,.040,.036),vFur.z);`,
+      roughnessmap_fragment: 'roughnessFactor=mix(.74,.34,uWet);',
+      normal_fragment_maps: 'vec3 jn=h33(floor(vBind*260.))-.5; normal=normalize(normal+jn*.26*smoothstep(.004,.0008,length(fwidth(vBind))));',
+      lights_fragment_end: `{ vec3 vv=normalize(vViewPosition), ld=normalize((viewMatrix*vec4(uSunDir,0.)).xyz); float rim=pow(1.-max(dot(vv,normal),0.),3.); reflectedLight.directDiffuse+=diffuseColor.rgb*uSunCol*rim*(.20+.9*pow(max(dot(-vv,ld),0.),2.))*vH*.7; reflectedLight.indirectDiffuse*=mix(.72,1.,vH); }`,
+    },
+  });
+  return { skin, fur };
+}
+
+const _q = new T.Quaternion(), _v = new T.Vector3(), _e = new T.Euler();
+
+export class Otter {
+  constructor(scene, { coat = COATS[0], size = 1, headScale = 1 } = {}) {
+    const S = shared();
+    this.root = new T.Group(); this.size = size; this.root.scale.setScalar(size); scene.add(this.root);
+    this.tilt = new T.Group(); this.root.add(this.tilt);
+    this.b = {}; const bones = NAMES.map(n => { const b = new T.Bone(); this.b[n] = b; return b; });
+    for (const n of NAMES) { const p = PARENT[n] ? J[PARENT[n]] : [0, 0, 0], q = J[n]; this.b[n].position.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (PARENT[n]) this.b[PARENT[n]].add(this.b[n]); }
+    this.b.head.scale.setScalar(headScale);
+    this.rest = this.b.hips.position.clone();
+    this.tilt.add(this.b.hips); this.tilt.updateMatrixWorld(true);
+    this.u = { uWet: { value: 0 }, uShells: { value: 20 }, uLen: { value: 0.0165 }, uDrag: { value: new T.Vector3() } };
+    const m = this.mats = furMaterials(coat, this.u);
+    // Bind in the group's local space
+    const inv = NAMES.map(n => new T.Matrix4().makeTranslation(-J[n][0], -J[n][1], -J[n][2]));
+    const sk = new T.Skeleton(bones, inv);
+    this.skin = new T.SkinnedMesh(S.skin, m.skin); this.fur = new T.SkinnedMesh(S.shell.clone(), m.fur);
+    this.fur.geometry.instanceCount = 20;
+    for (const k in S.shell.attributes) this.fur.geometry.attributes[k] = S.shell.attributes[k];
+    for (const x of [this.skin, this.fur]) { this.tilt.add(x); x.bind(sk, new T.Matrix4()); x.receiveShadow = true; x.frustumCulled = false; }
+    this.skin.castShadow = true;
+    const face = new T.Group(); face.position.set(-J.head[0], -J.head[1], -J.head[2]); this.b.head.add(face);
+    this.eyes = [1, -1].map(s => { const e = new T.Mesh(S.eye, S.eyeMat); e.position.set(s * 0.0405, 0.3955, 0.4765); face.add(e); return e; });
+    const nose = new T.Mesh(S.nose, S.noseMat); nose.position.set(0, 0.3745, 0.5245); face.add(nose, new T.Mesh(S.whisk, S.whiskMat));
+    this.t = Math.random() * 50; this.phase = 0; this.w = { swim: 0, dive: 0, float: 0, run: 0, sit: 0, dance: 0, air: 0 };
+    this.lookYaw = 0; this.lookPitch = 0; this.pitch = 0; this.roll = 0; this.blink = 2; this.shells = 20;
+  }
+
+  setCoat(c) { for (const m of [this.mats.skin, this.mats.fur]) { m.userData = {}; } this.u.uBackRef = null; this.disposeMats(); const m = this.mats = furMaterials(c, this.u); this.skin.material = m.skin; this.fur.material = m.fur; }
+  disposeMats() { this.mats.skin.dispose(); this.mats.fur.dispose(); }
+
+  // Fewer fur shells further away; none in the far distance
+  lod(dist, max) {
+    const n = Math.round(clamp(max * 1.25 - dist / this.size * max * 0.045, 0, max));
+    this.root.visible = dist < 260;
+    this.fur.visible = n >= 4; this.fur.geometry.instanceCount = n; this.u.uShells.value = Math.max(n, 1);
+  }
+
+  // s: { speed, swim, dive, float, air, dance, sit, pitch, roll, turn, vy, look:[yaw,pitch], wet, eat }
+  animate(dt, s) {
+    const w = this.w, b = this.b, k = damp(7, dt), kf = damp(3, dt);
+    this.t += dt; const t = this.t;
+    w.swim += ((s.swim ? 1 : 0) - w.swim) * k; w.dive += ((s.dive ? 1 : 0) - w.dive) * k; w.float += ((s.float ? 1 : 0) - w.float) * kf;
+    w.sit += ((s.sit ? 1 : 0) - w.sit) * kf; w.dance += ((s.dance ? 1 : 0) - w.dance) * kf; w.air += ((s.air ? 1 : 0) - w.air) * damp(12, dt);
+    w.run += (clamp(s.speed / 6.5, 0, 1.25) - w.run) * damp(9, dt);
+    this.lookYaw += ((s.look?.[0] ?? 0) - this.lookYaw) * damp(5, dt); this.lookPitch += ((s.look?.[1] ?? 0) - this.lookPitch) * damp(5, dt);
+    this.turn = (this.turn ?? 0) + (clamp(s.turn ?? 0, -1, 1) - (this.turn ?? 0)) * damp(6, dt);
+    this.u.uWet.value += ((s.wet ? 1 : 0) - this.u.uWet.value) * damp(s.wet ? 4 : 0.10, dt);
+    const land = 1 - w.swim, run = w.run, amp = Math.min(run * 1.6, 1);
+    this.phase += dt * (w.swim > 0.5 ? 3.2 + run * 5.5 : (4.5 + run * 11.5) * (run > 0.02 ? 1 : 0)) / Math.sqrt(this.size);
+    const ph = this.phase, sn = Math.sin, cs = Math.cos;
+    const walk = land * amp * (1 - smooth(0.45, 0.8, run)), gallop = land * amp * smooth(0.45, 0.8, run), idle = land * (1 - amp);
+    const breath = sn(t * 2.1) * 0.5 + 0.5;
+    for (const n of NAMES) b[n].rotation.set(0, 0, 0);
+    b.hips.position.copy(this.rest);
+    const R = (n, x, y = 0, z = 0) => { const r = b[n].rotation; r.x += x; r.y += y; r.z += z; };
+
+    // Idle: breathing, tail sway, weight shift
+    R('spine', -0.015 * breath * idle); R('chest', 0.02 * breath * idle, sn(t * 0.5) * 0.03 * idle);
+    R('tail1', 0, sn(t * 0.9) * 0.16 * idle); R('tail2', 0, sn(t * 0.9 - 0.7) * 0.22 * idle); R('tail3', 0, sn(t * 0.9 - 1.4) * 0.26 * idle);
+
+    // Walk: diagonal pairs, waddling hips
+    if (walk > 0.01) {
+      const q = ph * 0.9;
+      for (const [L, sg] of [['L', 0], ['R', Math.PI]]) {
+        const f = q + sg, h = q + sg + Math.PI;
+        R('arm' + L, (-0.62 * cs(f)) * walk); R('fore' + L, (-0.75 * Math.max(0, sn(f))) * walk); R('hand' + L, (0.8 * Math.max(0, sn(f)) + 0.35 * cs(f)) * walk);
+        R('leg' + L, (-0.55 * cs(h)) * walk); R('shin' + L, (0.75 * Math.max(0, sn(h))) * walk); R('foot' + L, (-0.45 * Math.max(0, sn(h)) + 0.3 * cs(h)) * walk);
+      }
+      R('hips', 0, sn(q) * 0.13 * walk, cs(q) * 0.07 * walk); R('spine', 0, -sn(q) * 0.16 * walk); R('chest', 0, -sn(q) * 0.07 * walk, -cs(q) * 0.06 * walk); R('neck', 0, sn(q) * 0.10 * walk);
+      R('tail1', 0, -sn(q) * 0.16 * walk); R('tail2', 0, -sn(q - 0.8) * 0.24 * walk); R('tail3', 0, -sn(q - 1.6) * 0.3 * walk);
+      b.hips.position.y += Math.abs(sn(q)) * 0.010 * walk;
+    }
+    // Gallop: the bounding, arched-back run of a real otter
+    if (gallop > 0.01) {
+      const q = ph * 0.92, c = cs(q), z = sn(q);
+      R('hips', (0.26 * z - 0.05) * gallop); R('spine', -0.40 * z * gallop - 0.03 * gallop); R('chest', -0.16 * z * gallop); R('neck', (0.22 * z - 0.08) * gallop); R('head', 0.16 * z * gallop);
+      b.hips.position.y += (0.035 + 0.055 * sn(q + 0.9)) * gallop;
+      for (const [L, o] of [['L', 0], ['R', 0.35]]) {
+        const a = sn(q + 0.2 + o), h = sn(q + 3.0 + o);
+        R('arm' + L, (0.95 * a - 0.1) * gallop); R('fore' + L, -0.7 * Math.max(0, cs(q + 0.2 + o)) * gallop); R('hand' + L, 0.7 * Math.max(0, cs(q + 0.4 + o)) * gallop);
+        R('leg' + L, (0.95 * h + 0.05) * gallop); R('shin' + L, 0.8 * Math.max(0, -cs(q + 3.0 + o)) * gallop); R('foot' + L, -0.5 * h * gallop);
+      }
+      R('tail1', (0.30 * sn(q - 0.8) - 0.18) * gallop); R('tail2', 0.32 * sn(q - 1.5) * gallop); R('tail3', 0.36 * sn(q - 2.2) * gallop);
+    }
+    // Mid-air stretch
+    if (w.air > 0.01 && w.swim < 0.9) {
+      const a = w.air * land, up = clamp((s.vy ?? 0) / 6, -1, 1);
+      for (const L of ['L', 'R']) { R('arm' + L, -0.9 * a); R('fore' + L, 0.2 * a); R('leg' + L, 0.8 * a); R('shin' + L, 0.4 * a); }
+      R('spine', -0.10 * a); R('head', 0.15 * up * a); R('tail1', 0.25 * up * a); R('tail2', 0.2 * up * a);
+    }
+    // Swimming: body wave with the tail, front paws tucked, hind feet paddling
+    if (w.swim > 0.01) {
+      const m = w.swim * (1 - w.float), a = (0.25 + 0.75 * amp) * m, d = w.dive * m, sf = (1 - w.dive) * m;
+      const wv = o => sn(ph - o);
+      R('hips', (0.10 * wv(0.6)) * a); R('spine', 0.12 * wv(0) * a); R('chest', -0.11 * wv(-0.5) * a); R('neck', -0.08 * wv(-0.9) * a - 0.34 * sf - 0.16 * d); R('head', 0.18 * sf + 0.05 * d - 0.05 * wv(-1.2) * a);
+      R('tail1', (0.24 * wv(1.3)) * a + 0.16 * m); R('tail2', 0.34 * wv(2.1) * a + 0.10 * m); R('tail3', 0.40 * wv(2.9) * a);
+      for (const [L, o, sd] of [['L', 0, 1], ['R', Math.PI, -1]]) {
+        const pd = sn(ph * 1.15 + o * (1 - w.dive));
+        R('arm' + L, (1.05 + 0.10 * pd) * m, 0, -0.10 * sd * m); R('fore' + L, 0.25 * m); R('hand' + L, 0.55 * m);
+        R('leg' + L, (1.05 + 0.48 * pd * (0.35 + amp)) * m, 0, 0.16 * sd * m); R('shin' + L, (0.42 - 0.35 * pd) * m); R('foot' + L, (0.85 + 0.45 * cs(ph * 1.15 + o)) * m);
+      }
+    }
+    // Floating on the back, paws on the chest — the classic otter rest
+    if (w.float > 0.01) {
+      const f = w.float, e = s.eat ? 1 : 0;
+      R('neck', 0.52 * f); R('head', 0.42 * f, sn(t * 0.4) * 0.25 * f); R('spine', 0.10 * f); R('chest', 0.08 * f);
+      for (const [L, sd] of [['L', 1], ['R', -1]]) {
+        R('arm' + L, (-0.85 - 0.12 * e * sn(t * 9)) * f, 0, 0.35 * sd * f); R('fore' + L, (-1.25 - 0.25 * e * sn(t * 9)) * f, 0.4 * sd * f); R('hand' + L, -0.35 * f);
+        R('leg' + L, (0.5 + 0.10 * sn(t * 1.3 + sd)) * f, 0, 0.42 * sd * f); R('foot' + L, -0.55 * f);
+      }
+      R('tail1', 0.10 * f, sn(t * 0.7) * 0.22 * f); R('tail2', 0, sn(t * 0.7 - 0.8) * 0.25 * f);
+    }
+    // Sitting up on the haunches (waiting, waving, dancing)
+    const up = Math.max(w.sit, w.dance);
+    if (up > 0.01) {
+      const d = w.dance, bt = t * 7.5;
+      b.hips.position.y -= 0.075 * up; b.hips.position.z += 0.05 * up;
+      R('hips', -0.95 * up, sn(bt * 0.5) * 0.25 * d, sn(bt * 0.5) * 0.12 * d); R('spine', -0.20 * up, 0, -sn(bt * 0.5) * 0.14 * d); R('chest', -0.02 * up); R('neck', 0.52 * up); R('head', 0.55 * up + 0.12 * sn(bt) * d, 0, 0.18 * sn(bt * 0.5) * d);
+      for (const [L, sd] of [['L', 1], ['R', -1]]) {
+        const wave = sd > 0 ? smooth(0.2, 0.8, sn(t * 0.55)) * (1 - d) : 0;
+        R('arm' + L, lerp(-0.12 - wave * 1.3, -1.35 + 0.35 * sn(bt + sd), d) * up, 0, (0.10 + 0.4 * d + wave * 0.4) * sd * up); R('fore' + L, (-0.85 + 0.3 * d + wave * 0.35 * sn(t * 11)) * up); R('hand' + L, 0.55 * up);
+        R('leg' + L, -0.30 * up, 0.25 * sd * up); R('shin' + L, 0.62 * up); R('foot' + L, 0.62 * up);
+      }
+      R('tail1', 1.02 * up); R('tail2', 0.10 * up, 0.25 * sn(t * 1.4) * up);
+      b.hips.position.y += Math.abs(sn(bt * 0.5)) * 0.05 * d;
+    }
+    // Steering bend and gaze
+    const tr = this.turn;
+    R('chest', 0, tr * 0.18); R('neck', this.lookPitch * -0.35, tr * 0.16 + this.lookYaw * 0.45); R('head', this.lookPitch * -0.55, this.lookYaw * 0.5); R('spine', 0, tr * 0.12); R('tail1', 0, -tr * 0.25); R('tail2', 0, -tr * 0.3); R('tail3', 0, -tr * 0.3);
+
+    this.pitch += ((s.pitch ?? 0) - this.pitch) * damp(9, dt); this.roll += ((s.roll ?? 0) - this.roll) * damp(7, dt);
+    // Rolling belly-up pivots around the middle of the body
+    const fl = w.float * Math.PI, c = 0.21;
+    _q.setFromEuler(_e.set(this.pitch, 0, this.roll + fl, 'YXZ')); this.tilt.quaternion.copy(_q);
+    const pv = c * Math.max(w.swim, w.float); _v.set(0, pv, 0).applyQuaternion(_q); this.tilt.position.set(-_v.x, pv - _v.y, -_v.z);
+
+    this.blink -= dt; const lid = this.blink < 0.13 ? 0.12 : 1; if (this.blink < 0) this.blink = 1.5 + Math.random() * 4.5;
+    for (const e of this.eyes) e.scale.y = lid;
+    this.u.uDrag.value.set(0, 0, -clamp(s.speed, 0, 9) * 0.05);
+  }
+}
