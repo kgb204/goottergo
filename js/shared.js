@@ -1,6 +1,6 @@
 // Uniforms and GLSL shared by every shader, plus the small helper used to extend
 // Three's standard material.
-import * as T from '../vendor/three.bundle.min.js?v=7';
+import * as T from '../vendor/three.bundle.min.js?v=8';
 
 export const U = {
   uTime: { value: 0 },
