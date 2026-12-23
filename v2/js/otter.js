@@ -1,9 +1,9 @@
 // The otters: one sculpted, skinned body shared by everybody, covered in shell fur,
 // with fully procedural animation for running, swimming, diving and floating.
-import * as T from '../vendor/three.bundle.min.js?v=2';
-import { U, patch } from './shared.js?v=2';
-import { sculpt } from './sculpt.js?v=2';
-import { clamp, lerp, damp, smooth } from './noise.js?v=2';
+import * as T from '../vendor/three.bundle.min.js?v=3';
+import { U, patch } from './shared.js?v=3';
+import { sculpt } from './sculpt.js?v=3';
+import { clamp, lerp, damp, smooth } from './noise.js?v=3';
 
 export const COATS = [
   { id: 'brown', name: 'Brown', back: '#64452f', belly: '#c4a27c' },

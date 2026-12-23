@@ -1,9 +1,9 @@
 // Landmarks (lighthouse, shipwreck, pier, home holt), clams and particles.
-import * as T from '../vendor/three.bundle.min.js?v=2';
-import { U, patch } from './shared.js?v=2';
-import { Builder, V, solidMaterial, lay } from './flora.js?v=2';
-import { mkRng, noise2, noise3, clamp, lerp, smooth } from './noise.js?v=2';
-import * as W from './world.js?v=2';
+import * as T from '../vendor/three.bundle.min.js?v=3';
+import { U, patch } from './shared.js?v=3';
+import { Builder, V, solidMaterial, lay } from './flora.js?v=3';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth } from './noise.js?v=3';
+import * as W from './world.js?v=3';
 
 export class Props {
   constructor(scene, water, tex, flora) {
@@ -69,9 +69,14 @@ export class Props {
       for (let i = 0; i < ix.length; i += 3) { let my = 0; for (let k = 0; k < 3; k++) my = Math.max(my, p.getY(ix[i + k])); if (my > 4.9) continue; for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6 - u; v++) { const a = u / 6, c = v / 6, d = 1 - a - c, X = p.getX(ix[i]) * a + p.getX(ix[i + 1]) * c + p.getX(ix[i + 2]) * d, Y = p.getY(ix[i]) * a + p.getY(ix[i + 1]) * c + p.getY(ix[i + 2]) * d, Z = p.getZ(ix[i]) * a + p.getZ(ix[i + 1]) * c + p.getZ(ix[i + 2]) * d; const I = Math.round(gx(X)), J2 = Math.round(gx(Z)); if (I >= 0 && J2 >= 0 && I < 81 && J2 < 81) solid.h[J2 * 81 + I] = Math.max(solid.h[J2 * 81 + I], Y); } }
       W.addRock(x, y, z, yaw, 1, solid);
       for (const [dx, dz, s] of [[6, 3, 0.55], [7.2, 2, 0.45], [-5, -7, 0.6]]) { const X = x + dx, Z = z + dz, H = W.heightAt(X, Z); add(new T.BoxGeometry(s * 1.6, s * 1.6, s * 1.6), woodBox, X, H + s * 0.6, Z, R(0, 3)); W.addDeck(X, H + s * 1.4, Z, 0, s * 0.8, s * 0.8, 2); }
-      // Finn waits on the beach side of the hull
-      const tx = 258 - x, tz = 214 - z, il = Math.hypot(tx, tz); let q = 2; while (q < 16 && (W.surfaceAt(x + tx / il * q, z + tz / il * q) > W.heightAt(x + tx / il * q, z + tz / il * q) + 0.05 || W.heightAt(x + tx / il * q, z + tz / il * q) < 0.45)) q += 0.25;
-      this.brotherSpot = { x: x + tx / il * (q + 1.3), z: z + tz / il * (q + 1.3) };
+      // Finn waits on open sand beside the hull: pick the spot with the clearest view all round
+      const clear = (X, Z) => { const h = W.heightAt(X, Z); return W.surfaceAt(X, Z) < h + 0.05 ? h : -9; }; let best = -1;
+      for (let q = 5; q <= 13; q += 0.5) for (let i = 0; i < 32; i++) {
+        const an = i / 32 * Math.PI * 2, X = x + Math.cos(an) * q, Z = z + Math.sin(an) * q, h = clear(X, Z); if (h < 0.5 || h > 2) continue;
+        let open = 0, room = true;
+        for (let k = 0; k < 16; k++) { const c = Math.cos(k * 0.3927), n = Math.sin(k * 0.3927); if (clear(X + c * 1.4, Z + n * 1.4) < 0.3) { room = false; break; } let d = 1.4; while (d < 9 && clear(X + c * d, Z + n * d) > -9) d += 0.4; open += Math.min(d, 9); }
+        const score = open - q * 3; if (room && score > best) { best = score; this.brotherSpot = { x: X, z: Z }; }
+      }
     }
 
     // ── Pier
@@ -103,6 +108,20 @@ export class Props {
     this.lensMat.emissiveIntensity = on * 9; this.lanternMat.emissiveIntensity = on * 6; this.beam.rotation.y += dt * 0.55; this.beam.visible = on > 0.01;
     this.beam.children.forEach(b => { b.material.uniforms.uI.value = on * 0.16; });
     for (const l of this.lamps) { l.visible = on > 0.01; l.material.uniforms.uI.value = on * 0.8; }
+  }
+}
+
+// A soft golden shaft of light that marks where a lost otter is waiting
+export class Beacon {
+  constructor(water) {
+    this.mat = fxMaterial(water, [1, 0.70, 0.20], 'beam'); this.i = 0;
+    this.mesh = new T.Mesh(new T.CylinderGeometry(0.75, 0.55, 26, 20, 1, true).translate(0, 13, 0), this.mat);
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; water.scene.add(this.mesh);
+  }
+  // Fades out as you arrive, so it never hides the otter itself
+  update(dt, x, y, z, dist, on) {
+    const want = on ? smooth(4, 16, dist) * lerp(0.75, 0.30, U.uNight.value) : 0; this.i += (want - this.i) * damp(3, dt);
+    this.mesh.visible = this.i > 0.01; this.mesh.position.set(x, y, z); this.mesh.scale.set(1 + dist * 0.012, 1, 1 + dist * 0.012); this.mat.uniforms.uI.value = this.i;
   }
 }
 
