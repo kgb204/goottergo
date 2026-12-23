@@ -493,3 +493,27 @@ button:active { filter: brightness(0.95); transform: translateY(1px); }
     max-width: 440px;
   }
 }
+
+/* Link from the title screen to version 2 */
+#v2-link {
+  display: block;
+  width: fit-content;
+  margin: 10px auto 0;
+  padding: 4px 8px;
+  color: #ffd98a;
+  font-size: 0.9rem;
+  text-underline-offset: 3px;
+}
+#v2-link:hover { color: #fff; }
+#v2-link:focus-visible { outline: 2px solid #ffd98a; border-radius: 4px; }
+
+/* Desktop: the panel is clipped by the 480px game window, so keep it compact */
+@media (hover: hover) and (pointer: fine) {
+  #start-screen { padding-top: 10px; padding-bottom: 8px; }
+  #start-screen .otter-emoji { font-size: 2rem; margin-bottom: 0; }
+  #start-screen h1 { font-size: 2.1rem; margin-bottom: 0; }
+  #start-screen .tagline { margin-bottom: 4px; }
+  #start-screen .name-input-row { margin-top: 4px; }
+  #start-screen .controls-box { margin: 12px 0 10px; padding-top: 8px; padding-bottom: 8px; }
+  #start-screen #v2-link { margin-top: 4px; }
+}
