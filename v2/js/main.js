@@ -1,19 +1,19 @@
 // Go Otter Go! 2 — game loop, player, family, camera and interface.
-import * as T from '../vendor/three.bundle.min.js?v=1';
-import { U, waveAt } from './shared.js?v=1';
-import * as W from './world.js?v=1';
-import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=1';
-import { bakeTextures, paintFoliage } from './textures.js?v=1';
-import { Sky } from './sky.js?v=1';
-import { Terrain, dataTextures } from './terrain.js?v=1';
-import { Water } from './water.js?v=1';
-import { Pipeline, QUALITY } from './render.js?v=1';
-import { Flora } from './flora.js?v=1';
-import { Props, Clams, Particles } from './props.js?v=1';
-import { Wildlife } from './animals.js?v=1';
-import { Otter, COATS } from './otter.js?v=1';
-import { Input } from './input.js?v=1';
-import * as Snd from './audio.js?v=1';
+import * as T from '../vendor/three.bundle.min.js?v=2';
+import { U, waveAt } from './shared.js?v=2';
+import * as W from './world.js?v=2';
+import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=2';
+import { bakeTextures, paintFoliage } from './textures.js?v=2';
+import { Sky } from './sky.js?v=2';
+import { Terrain, dataTextures } from './terrain.js?v=2';
+import { Water } from './water.js?v=2';
+import { Pipeline, QUALITY } from './render.js?v=2';
+import { Flora } from './flora.js?v=2';
+import { Props, Clams, Particles } from './props.js?v=2';
+import { Wildlife } from './animals.js?v=2';
+import { Otter, COATS } from './otter.js?v=2';
+import { Input } from './input.js?v=2';
+import * as Snd from './audio.js?v=2';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
@@ -118,7 +118,7 @@ function updatePlayer(dt) {
   if (P.dive) { P.air -= dt; if (Math.random() < dt * (2 + hs)) parts.bubble(P.x + Math.sin(P.yaw) * 0.4, P.y + 0.28, P.z + Math.cos(P.yaw) * 0.4); if (P.air < 9 && P.air + dt >= 9) alertMsg('Running out of breath. Swim up!', true); if (P.air < 0) { P.air = 4; damage('air', P.x, P.z); } } else P.air = Math.min(AIR, P.air + dt * 22);
 
   // Footsteps, paddling, wake
-  P.stepT -= dt * hs; if (P.stepT < 0 && hs > 0.6) { P.stepT = P.swim ? 4.2 : 1.15; if (P.swim) { if (!P.dive) Snd.fx.paddle(); } else if (P.ground) { Snd.fx.step(run ? 1.3 : 0.8); if (wl > g + 0.03) { parts.splash(P.x, P.z, wl, 0.25); } else if (run) parts.dust(P.x - Math.sin(P.yaw) * 0.3, P.y, P.z - Math.cos(P.yaw) * 0.3, 2, W.heightAt(P.x, P.z) < 2.4 ? [0.85, 0.76, 0.6] : [0.4, 0.36, 0.24]); } }
+  P.stepT -= dt * hs; if (P.stepT < 0 && hs > 0.6) { P.stepT = P.swim ? 4.2 : hero.strideLen; if (P.swim) { if (!P.dive) Snd.fx.paddle(); } else if (P.ground) { Snd.fx.step(run ? 1.3 : 0.8); if (wl > g + 0.03) { parts.splash(P.x, P.z, wl, 0.25); } else if (run) parts.dust(P.x - Math.sin(P.yaw) * 0.3, P.y, P.z - Math.cos(P.yaw) * 0.3, 2, W.heightAt(P.x, P.z) < 2.4 ? [0.85, 0.76, 0.6] : [0.4, 0.36, 0.24]); } }
   water.mat.uniforms.uWake.value += ((P.swim && !P.dive ? 0.25 + clamp(hs / 6, 0, 0.75) : 0) - water.mat.uniforms.uWake.value) * damp(4, dt);
   P.kelpT -= dt; if (P.kelpT < 0) { P.kelpT = 0.3; P.kelp = P.swim && flora.kelp.some(k => Math.abs(k.x - P.x) < 5 && Math.abs(k.z - P.z) < 5); }
   P.wetT = P.swim ? 1 : 0;
@@ -332,7 +332,7 @@ function menus() {
 }
 
 // Handles used by the automated checks
-const api = { adapt: true, frozen: false, ready: false, P, W, U, FAMILY, step, cam, get state() { return state; }, get wild() { return wild; }, get sky() { return sky; }, get clams() { return clams; }, get input() { return input; }, get pipe() { return pipe; }, camera: () => camera, render: () => pipe.render(sky.exposure), place };
+const api = { adapt: true, frozen: false, ready: false, P, W, U, FAMILY, step, cam, get state() { return state; }, get hero() { return hero; }, get wild() { return wild; }, get sky() { return sky; }, get clams() { return clams; }, get input() { return input; }, get pipe() { return pipe; }, camera: () => camera, render: () => pipe.render(sky.exposure), place };
 window.otter2 = api;
 
 async function boot() {
