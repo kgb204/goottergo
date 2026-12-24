@@ -1,11 +1,11 @@
 // What to do once everyone is home: each member of the family has a game with three stars to win.
 // Mum gathers supper, Dad races, Willow plays hide and seek, Finn hunts treasure and Grandpa
 // sends you to rescue lost pups. Finished games can be played again for more clams.
-import * as T from '../vendor/three.bundle.min.js?v=9';
-import { mkRng, clamp, damp, angDiff } from './noise.js?v=9';
-import { Beacon } from './props.js?v=9';
-import { Otter, COATS } from './otter.js?v=9';
-import * as W from './world.js?v=9';
+import * as T from '../vendor/three.bundle.min.js?v=10';
+import { mkRng, clamp, damp, angDiff } from './noise.js?v=10';
+import { Beacon } from './props.js?v=10';
+import { Otter, COATS } from './otter.js?v=10';
+import * as W from './world.js?v=10';
 
 const PAY = [10, 15, 20], AGAIN = 8;
 export const GAMES = {

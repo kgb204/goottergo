@@ -1,9 +1,9 @@
 // Landmarks (lighthouse, shipwreck, pier, home holt), clams and particles.
-import * as T from '../vendor/three.bundle.min.js?v=9';
-import { U, patch } from './shared.js?v=9';
-import { Builder, V, solidMaterial, lay } from './flora.js?v=9';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth } from './noise.js?v=9';
-import * as W from './world.js?v=9';
+import * as T from '../vendor/three.bundle.min.js?v=10';
+import { U, patch } from './shared.js?v=10';
+import { Builder, V, solidMaterial, lay } from './flora.js?v=10';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth } from './noise.js?v=10';
+import * as W from './world.js?v=10';
 
 export class Props {
   constructor(scene, water, tex, flora) {

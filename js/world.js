@@ -1,6 +1,6 @@
 // The archipelago: heightmap, biomes, landmark positions and ground queries.
 // Units are metres; +x is east, +z is south, sea level is y = 0.
-import { noise2, fbm2, ridge2, mkRng, clamp, lerp, smooth } from './noise.js?v=9';
+import { noise2, fbm2, ridge2, mkRng, clamp, lerp, smooth } from './noise.js?v=10';
 
 export const SIZE = 1024;            // world is SIZE × SIZE metres, centred on the origin
 export const N = SIZE + 1;           // one height sample per metre
