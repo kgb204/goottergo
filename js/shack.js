@@ -1,9 +1,9 @@
 // The Clam Shack: a little beach hut with an otter behind the counter, and the hats it sells.
-import * as T from '../vendor/three.bundle.min.js?v=10';
-import { Builder, V } from './flora.js?v=10';
-import { mkRng, clamp, damp, angDiff } from './noise.js?v=10';
-import { Otter, COATS } from './otter.js?v=10';
-import * as W from './world.js?v=10';
+import * as T from '../vendor/three.bundle.min.js?v=11';
+import { Builder, V } from './flora.js?v=11';
+import { mkRng, clamp, damp, angDiff } from './noise.js?v=11';
+import { Otter, COATS } from './otter.js?v=11';
+import * as W from './world.js?v=11';
 
 // Collects simple coloured shapes and joins them into a single mesh
 class Kit {
@@ -130,7 +130,7 @@ export class Shack {
   }
   update(dt, p, cam, shells) {
     const d = Math.hypot(cam.x - this.x, cam.z - this.z), near = d < 90; this.root.visible = d < 420; this.keeper.root.visible = near; if (!near) return;
-    const dp = Math.hypot(p.x - this.kx, p.z - this.kz), to = dp < 9 ? clamp(angDiff(Math.atan2(p.x - this.kx, p.z - this.kz), this.yaw), -0.7, 0.7) : 0; this.kyaw += (this.yaw + to - this.kyaw) * damp(3, dt); this.happy -= dt;
-    this.keeper.root.position.set(this.kx, this.ky, this.kz); this.keeper.root.rotation.y = this.kyaw; this.keeper.lod(d, shells); this.keeper.root.visible = near; this.keeper.animate(dt, { speed: 0, sit: 1, dance: this.happy > 0 });
+    const dp = Math.hypot(p.x - this.kx, p.z - this.kz), to = dp < 9 ? clamp(angDiff(Math.atan2(p.x - this.kx, p.z - this.kz), this.yaw), -0.7, 0.7) : 0; this.kyaw += (this.yaw + to - this.kyaw) * damp(3, dt); this.happy -= dt; this.hello = dp < 9 ? (this.hello ?? 0) + dt : 0; if ((this.ht = (this.ht ?? 0) - dt) < 0) { this.ht = 5; this.habit = ['clasp', 'hips', 'rest', 'groom'][Math.floor(Math.random() * 4)]; }
+    this.keeper.root.position.set(this.kx, this.ky, this.kz); this.keeper.root.rotation.y = this.kyaw; this.keeper.lod(d, shells); this.keeper.root.visible = near; this.keeper.animate(dt, { speed: 0, sit: 1, dance: this.happy > 0, face: this.happy > 0 ? 'laugh' : dp < 9 ? 'happy' : 'calm', gest: dp < 9 ? this.hello < 4 ? 'wave' : this.habit : this.habit });
   }
 }

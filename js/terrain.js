@@ -1,7 +1,7 @@
 // Terrain mesh: 64 m chunks with four detail levels, and the layered ground shader.
-import * as T from '../vendor/three.bundle.min.js?v=10';
-import { U, patch } from './shared.js?v=10';
-import { SIZE, N, height, normals, biome, BIO } from './world.js?v=10';
+import * as T from '../vendor/three.bundle.min.js?v=11';
+import { U, patch } from './shared.js?v=11';
+import { SIZE, N, height, normals, biome, BIO } from './world.js?v=11';
 
 const C = 64, HALF = SIZE / 2, GRID = SIZE / C;
 
