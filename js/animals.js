@@ -1,11 +1,11 @@
 // Predators and wildlife: sharks, eagles, crabs, gulls and fish (beasts.js has the big ones).
-import * as T from '../vendor/three.bundle.min.js?v=9';
-import { U, patch } from './shared.js?v=9';
-import { CAUSTIC_GLSL } from './terrain.js?v=9';
-import { sculpt, loft, blade, paint } from './sculpt.js?v=9';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=9';
-import * as W from './world.js?v=9';
-import { BigAnimals } from './beasts.js?v=9';
+import * as T from '../vendor/three.bundle.min.js?v=10';
+import { U, patch } from './shared.js?v=10';
+import { CAUSTIC_GLSL } from './terrain.js?v=10';
+import { sculpt, loft, blade, paint } from './sculpt.js?v=10';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=10';
+import * as W from './world.js?v=10';
+import { BigAnimals } from './beasts.js?v=10';
 
 const merge = gs => T.mergeGeometries(gs.map(g => { const h = g.index ? g : T.mergeVertices(g); for (const k of Object.keys(h.attributes)) if (!['position', 'normal', 'color', 'aLeg', 'aJaw'].includes(k)) h.deleteAttribute(k); return h; }));
 const flat = (g, r, gg, b) => paint(g, () => [r, gg, b]);
@@ -160,6 +160,12 @@ export class Wildlife {
   }
 
   // `p` is the player state; returns nothing, calls hooks.hit(kind) / hooks.stomp(crab)
+  // How worried the music should be: 1 when something is stalking the player, 2 when it attacks
+  threat(p) {
+    let n = this.big.threat; for (const s of this.sharks) if (s.state === 'bite') n = 2; else if (s.state === 'hunt') n = Math.max(n, Math.hypot(s.x - p.x, s.z - p.z) < 24 ? 2 : 1);
+    for (const e of this.eagles) n = Math.max(n, e.state === 'dive' ? 2 : e.state === 'aim' ? 1 : 0); return n;
+  }
+
   update(dt, p, hooks) {
     this.t += dt; const t = this.t, D = damp, pod = this.big.pod;
     // Two sharks can hunt together; on land it is one bear or the wolves; eagles strike whenever they like.

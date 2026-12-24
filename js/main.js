@@ -1,21 +1,21 @@
 // Go Otter Go! — game loop, player, family, camera and interface.
-import * as T from '../vendor/three.bundle.min.js?v=9';
-import { U, waveAt } from './shared.js?v=9';
-import * as W from './world.js?v=9';
-import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=9';
-import { bakeTextures, paintFoliage } from './textures.js?v=9';
-import { Sky } from './sky.js?v=9';
-import { Terrain, dataTextures } from './terrain.js?v=9';
-import { Water } from './water.js?v=9';
-import { Pipeline, QUALITY } from './render.js?v=9';
-import { Flora } from './flora.js?v=9';
-import { Beacon, Props, Clams, Particles } from './props.js?v=9';
-import { Wildlife } from './animals.js?v=9';
-import { Otter, COATS } from './otter.js?v=9';
-import { Shack, wearHat } from './shack.js?v=9';
-import { Adventures } from './adventures.js?v=9';
-import { Input } from './input.js?v=9';
-import * as Snd from './audio.js?v=9';
+import * as T from '../vendor/three.bundle.min.js?v=10';
+import { U, waveAt } from './shared.js?v=10';
+import * as W from './world.js?v=10';
+import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=10';
+import { bakeTextures, paintFoliage } from './textures.js?v=10';
+import { Sky } from './sky.js?v=10';
+import { Terrain, dataTextures } from './terrain.js?v=10';
+import { Water } from './water.js?v=10';
+import { Pipeline, QUALITY } from './render.js?v=10';
+import { Flora } from './flora.js?v=10';
+import { Beacon, Props, Clams, Particles } from './props.js?v=10';
+import { Wildlife } from './animals.js?v=10';
+import { Otter, COATS } from './otter.js?v=10';
+import { Shack, wearHat } from './shack.js?v=10';
+import { Adventures } from './adventures.js?v=10';
+import { Input } from './input.js?v=10';
+import * as Snd from './audio.js?v=10';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
@@ -419,6 +419,13 @@ function atmosphere() {
 }
 
 // ─── Frame ───────────────────────────────────────────────────────────────────
+// Scary music starts the moment an animal is after you, and hangs on for a little while after it gives up
+let scare = 0, scareT = 0;
+function updateScare(dt) {
+  const n = state === 'play' ? wild.threat(P) : 0; scareT -= dt;
+  if (n >= scare) { scare = n; scareT = 2.5; } else if (scareT < 0 || (state !== 'play' && state !== 'fainted')) { scare = n; scareT = 2.5; }
+  Snd.setDanger(scare);
+}
 let last = 0, acc = 0, cnt = 0, mapT = 0, slowN = 0, moodT = 0;
 function step(dt) {
   time += dt; U.uTime.value = time; if (state === 'play') { save.played += dt; updatePlayer(dt); } else if (state === 'title') { P.sit = false; P.idle = 0; P.speed = 0; }
@@ -434,7 +441,7 @@ function step(dt) {
 
   hurt = Math.max(0, hurt - dt * 1.4); fade += (fadeTo - fade) * damp(5, dt); if (fadeTo === 1 && fade > 0.97) { afterFade?.(); afterFade = null; fadeTo = 0; }
   pipe.grade.uniforms.uHurt.value = Math.max(hurt, P.hearts === 1 && state === 'play' ? 0.28 + 0.12 * Math.sin(time * 4) : 0); pipe.grade.uniforms.uFade.value = fade;
-  updateMessages(dt); updateHomeward(dt); updateAct();
+  updateMessages(dt); updateHomeward(dt); updateAct(); updateScare(dt);
   const br = $('breath'); br.classList.toggle('hidden', P.air > AIR - 1); br.classList.toggle('low', P.air < 10); br.firstElementChild.style.transform = `scaleX(${clamp(P.air / AIR, 0, 1)})`;
   if ((mapT -= dt) < 0 && state !== 'title') { mapT = 0.05; drawMap(); }
   if ((moodT -= dt) < 0) { moodT = 0.25; const h = W.heightAt(P.x, P.z), f = W.biomeAt(P.x, P.z, 0), e = sky.elev, rising = sky.time < 0.5; Snd.ambient({ shore: clamp(1.1 - Math.abs(h - 0.5) / 14, 0.12, 1), wind: clamp(h / 45, 0, 1), under: !!U.uCamUnder.value, forest: f, night: U.uNight.value }); Snd.setMood(U.uCamUnder.value && P.y < -4 ? 'deep' : U.uNight.value > 0.6 ? 'night' : e < 0.03 ? 'dusk' : e < 0.26 && !rising ? 'sunset' : f > 0.5 && h > 2 ? 'forest' : 'day'); }
@@ -481,7 +488,7 @@ function menus() {
 }
 
 // Handles used by the automated checks
-const api = { get adv() { return adv; }, get shack() { return shack; }, get save() { return save; }, get act() { return act; }, get cam() { return cam; }, guests, purse: () => purse(), openShop: () => openShop(), adapt: true, frozen: false, ready: false, P, W, U, FAMILY, step, get state() { return state; }, get hero() { return hero; }, get wild() { return wild; }, get sky() { return sky; }, get clams() { return clams; }, get input() { return input; }, get pipe() { return pipe; }, camera: () => camera, render: () => pipe.render(sky.exposure), place };
+const api = { music: () => Snd.nowPlaying(), get adv() { return adv; }, get shack() { return shack; }, get save() { return save; }, get act() { return act; }, get cam() { return cam; }, guests, purse: () => purse(), openShop: () => openShop(), adapt: true, frozen: false, ready: false, P, W, U, FAMILY, step, get state() { return state; }, get hero() { return hero; }, get wild() { return wild; }, get sky() { return sky; }, get clams() { return clams; }, get input() { return input; }, get pipe() { return pipe; }, camera: () => camera, render: () => pipe.render(sky.exposure), place };
 window.otter2 = api;
 
 async function boot() {

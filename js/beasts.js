@@ -1,12 +1,12 @@
 // The big animals: a friendly orca pod, brown bears and a wolf pack. They are here to be
 // respected: orcas never hurt anyone, a bear gives one warning before it charges, and wolves
 // hunt in pairs until you outrun them, swim or get home.
-import * as T from '../vendor/three.bundle.min.js?v=9';
-import { U, patch } from './shared.js?v=9';
-import { sculpt, loft, blade, paint } from './sculpt.js?v=9';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=9';
-import * as W from './world.js?v=9';
-import { CAUSTIC_GLSL } from './terrain.js?v=9';
+import * as T from '../vendor/three.bundle.min.js?v=10';
+import { U, patch } from './shared.js?v=10';
+import { sculpt, loft, blade, paint } from './sculpt.js?v=10';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=10';
+import * as W from './world.js?v=10';
+import { CAUSTIC_GLSL } from './terrain.js?v=10';
 
 const TAU = Math.PI * 2, wrap = a => a - TAU * Math.round(a / TAU);
 const NAMES = ['hips', 'spine', 'chest', 'neck', 'head', 'tail1', 'tail2', ...['L', 'R'].flatMap(s => ['arm', 'fore', 'hand', 'leg', 'shin', 'foot'].map(n => n + s))];
@@ -232,6 +232,9 @@ export class BigAnimals {
       const u = { uPhase: { value: i * 2 }, uAmp: { value: 0.35 } }, m = new T.Mesh(og, orcaMaterial(u)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.rotation.order = 'YXZ'; m.scale.setScalar(s); scene.add(m);
       return { m, u, ox, oz, s, x: ROUTE[0][0] + ox, y: -3, z: ROUTE[0][1] + oz, yaw: 1, speed: 3, breath: 3 + i * 2.5, leap: 14 + i * 9, vy: 0, air: false, pitch: 0, roll: 0, wasUp: false };
     });
+  }
+  get threat() {
+    if (this.hunting || [...this.bears, ...this.wolves].some(a => a.act)) return 2; return this.pack.state === 'follow' || this.bears.some(b => b.state === 'watch') ? 1 : 0;
   }
   get hunting() { return this.pack.state === 'chase' || this.bears.some(b => b.state === 'chase'); }
 

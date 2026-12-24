@@ -41,7 +41,7 @@ export function suspend(on) { if (ac) on ? ac.suspend() : ac.resume(); }
 
 function voice(type, m, t, dur, v) {
   if (!m) return;
-  const g = ac.createGain(); g.connect(music); g.connect(wetBus);
+  const g = ac.createGain(); g.connect(bus);
   const o = (wave, mul, amp, cents = 0) => { const s = ac.createOscillator(); s.type = wave; s.frequency.value = midi(m) * mul; s.detune.value = cents; s.connect(G(amp, g)); s.start(t); s.stop(t + dur + 1.6); };
   const e = g.gain; e.setValueAtTime(0, t);
   if (type === 'pluck') { o('triangle', 1, 0.8); o('sine', 2, 0.25); o('triangle', 1, 0.4, 6); e.linearRampToValueAtTime(v, t + 0.008); e.exponentialRampToValueAtTime(0.0008, t + dur + 0.9); }
@@ -51,9 +51,46 @@ function voice(type, m, t, dur, v) {
 }
 let cur = null, want = 'day', mp = 0, mt = 0, cp = 0, ct = 0;
 export function setMood(m) { want = m; }
+
+// ── Danger. Level 1: something is stalking you (a creeping bass and a heartbeat). Level 2: it is
+// attacking (fast, with drums and stabbing strings). It cuts in at once instead of waiting for the
+// tune to finish, and afterwards the tune carries on from where it was.
+let bus = null, danger = 0, playing = 0, away = null, dt0 = 0, dn = 0;
+export function setDanger(n) { danger = n; if (ac && (n > 0) !== (playing > 0)) schedule(); }
+export const nowPlaying = () => (playing ? `danger ${playing}` : cur);
+function newBus(fadeIn, fadeOut, loud = 1) {
+  const t = ac.currentTime, old = bus; bus = G(0, music); bus.connect(wetBus); bus.gain.setValueAtTime(0, t); bus.gain.linearRampToValueAtTime(loud, t + fadeIn); bus.loud = loud;
+  if (old) { old.gain.cancelScheduledValues(t); old.gain.setValueAtTime(old.loud, t); old.gain.linearRampToValueAtTime(0, t + fadeOut); setTimeout(() => old.disconnect(), (fadeOut + 0.2) * 1000); }
+}
+function saw(m, t, dur, v, cut) {
+  const g = ac.createGain(), f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cut, t); f.frequency.exponentialRampToValueAtTime(cut * 0.4, t + dur); f.connect(g); g.connect(bus);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  for (const c of [-9, 9]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midi(m); o.detune.value = c; o.connect(f); o.start(t); o.stop(t + dur + 0.05); }
+}
+function drum(f, t, dur, v) {
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(f * 2.2, t); o.frequency.exponentialRampToValueAtTime(f, t + 0.07); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g); g.connect(bus); o.start(t); o.stop(t + dur + 0.02);
+}
+const CREEP = [38, 0, 38, 39, 0, 0, 38, 0, 38, 0, 38, 41, 0, 39, 0, 0], RUN = [38, 38, 39, 38, 44, 38, 39, 38, 38, 38, 39, 38, 45, 44, 41, 39];
+function dangerBeat() {
+  const i = dn % 16, t = dt0, bar = Math.floor(dn / 16) % 4;
+  if (playing === 1) {
+    const len = 0.27, n = CREEP[i]; if (n) { saw(n, t, 0.42, 0.070, 700); saw(n + 12, t, 0.36, 0.075, 1500); }
+    if (i % 8 === 0) { drum(62, t, 0.24, 0.26); drum(56, t + 0.20, 0.26, 0.18); }                 // heartbeat
+    if (i === 0 && bar % 2) for (const m of [74, 75]) voice('pad', m, t, 2.6, 0.075); dt0 += len;
+  } else {
+    const len = 60 / 148 / 2, n = RUN[i]; saw(n, t, 0.20, 0.10, 1200); saw(n + 12, t, 0.18, 0.13, 2400); saw(n + 24, t, 0.13, 0.05, 3200);
+    if (i % 4 === 0) drum(66, t, 0.26, 0.36); if (i % 8 === 6 || i === 15) drum(98, t, 0.18, 0.28); if (i === 11 || i === 14) drum(146, t, 0.14, 0.24);
+    if (i === 0 || i === 6 || (bar === 3 && i === 12)) for (const m of bar % 2 ? [63, 69, 74] : [62, 68, 75]) saw(m, t, 0.36, 0.115, 4200);   // strings
+    if (bar >= 2) saw(i % 2 ? 87 : 86, t, 0.12, 0.040, 6000); dt0 += len;                                                                   // nervous trill
+  }
+  dn++;
+}
 function schedule() {
   if (!ac || ac.state !== 'running') return;
-  const now = ac.currentTime;
+  const now = ac.currentTime; if (!bus) newBus(0.05, 0);
+  if (danger && !playing) { away = cur && { mp, cp, m: mt - now, c: ct - now }; playing = danger; newBus(0.02, 0.35, 1.4); dt0 = now + 0.05; dn = 0; }
+  else if (!danger && playing) { playing = 0; newBus(1.4, 1.2); if (away) { mp = away.mp; cp = away.cp; mt = now + 0.5 + Math.max(0, away.m); ct = now + 0.5 + Math.max(0, away.c); } }
+  if (playing) { if (danger !== playing && dn % 4 === 0) { playing = danger; dn = 0; } if (dt0 < now - 0.5) dt0 = now + 0.05; while (dt0 < now + 0.45) { dangerBeat(); if (danger !== playing && dn % 4 === 0) { playing = danger; dn = 0; } } return; }
   // Change track at a phrase boundary, or right away for a new place after a pause
   if (!cur || (cur !== want && mp === 0)) { cur = want; mp = cp = 0; mt = ct = Math.max(now + 0.3, mt + 0.6); }
   const tr = TRACKS[cur], spb = 60 / tr.bpm;

@@ -1,9 +1,9 @@
 // The Clam Shack: a little beach hut with an otter behind the counter, and the hats it sells.
-import * as T from '../vendor/three.bundle.min.js?v=9';
-import { Builder, V } from './flora.js?v=9';
-import { mkRng, clamp, damp, angDiff } from './noise.js?v=9';
-import { Otter, COATS } from './otter.js?v=9';
-import * as W from './world.js?v=9';
+import * as T from '../vendor/three.bundle.min.js?v=10';
+import { Builder, V } from './flora.js?v=10';
+import { mkRng, clamp, damp, angDiff } from './noise.js?v=10';
+import { Otter, COATS } from './otter.js?v=10';
+import * as W from './world.js?v=10';
 
 // Collects simple coloured shapes and joins them into a single mesh
 class Kit {
