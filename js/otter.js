@@ -1,9 +1,10 @@
 // The otters: one sculpted, skinned body shared by everybody, covered in shell fur,
 // with fully procedural animation for running, swimming, diving and floating.
-import * as T from '../vendor/three.bundle.min.js?v=10';
-import { U, patch } from './shared.js?v=10';
-import { sculpt } from './sculpt.js?v=10';
-import { clamp, lerp, damp, smooth } from './noise.js?v=10';
+import * as T from '../vendor/three.bundle.min.js?v=11';
+import { U, patch } from './shared.js?v=11';
+import { sculpt } from './sculpt.js?v=11';
+import { clamp, lerp, damp, smooth } from './noise.js?v=11';
+import { handGeometry, mouthGeometry, gesture, FACES, reach, palmTurn, contactSpots } from './pose.js?v=11';
 
 export const COATS = [
   { id: 'brown', name: 'Brown', back: '#64452f', belly: '#c4a27c' },
@@ -42,15 +43,14 @@ function bodyPrims() {
     const m = v => [v[0] * s, v[1], v[2]];
     p.push(
       { a: m([0.070, 0.215, 0.14]), b: J['fore' + L], r1: 0.062, r2: 0.040, bone: B['arm' + L], k: 0.035 },
-      { a: J['fore' + L], b: J['hand' + L], r1: 0.038, r2: 0.027, bone: B['fore' + L], k: 0.02 },
-      { a: m([0.110, 0.020, 0.178]), e: [0.031, 0.017, 0.036], bone: B['hand' + L], k: 0.015 },
+      { a: J['fore' + L], b: J['hand' + L], r1: 0.037, r2: 0.0215, bone: B['fore' + L], k: 0.02 },
+      { a: m([0.109, 0.022, 0.168]), e: [0.017, 0.009, 0.014], bone: B['hand' + L], k: 0.010 },   // the hands themselves are in pose.js
       { a: m([0.070, 0.20, -0.28]), b: J['shin' + L], r1: 0.088, r2: 0.056, bone: B['leg' + L], k: 0.04 },
       { a: J['shin' + L], b: J['foot' + L], r1: 0.050, r2: 0.028, bone: B['shin' + L], k: 0.025 },
       { a: m([0.126, 0.018, -0.235]), e: [0.040, 0.014, 0.066], bone: B['foot' + L], k: 0.018 },
     );
     for (let t = 0; t < 5; t++) {
       const q = (t - 2) / 2;
-      p.push({ a: m([0.110 + q * 0.018, 0.014, 0.195]), b: m([0.110 + q * 0.029, 0.010, 0.226 - Math.abs(q) * 0.010]), r1: 0.009, r2: 0.0072, bone: B['hand' + L], k: 0.006 });
       p.push({ a: m([0.126 + q * 0.024, 0.013, -0.20]), b: m([0.126 + q * 0.040, 0.009, -0.150 - Math.abs(q) * 0.014]), r1: 0.010, r2: 0.0078, bone: B['foot' + L], k: 0.010 });
     }
   }
@@ -71,10 +71,12 @@ function furData(g) {
     if (z > 0.33) len = lerp(0.72, 0.17, smooth(0.36, 0.49, z));
     if (y < 0.12 && z > -0.36) len *= lerp(0.12, 1, smooth(0.02, 0.12, y));
     if (z < -0.6) len *= 0.8;
+    if (z > 0.08 && z < 0.26 && y < 0.07) len *= smooth(0.040, 0.066, y);
     const eye = Math.hypot(x - 0.040, y - 0.396, z - 0.482); len *= smooth(0.016, 0.034, eye);
     const ear = Math.hypot(x - 0.077, y - 0.428, z - 0.385); len *= lerp(0.28, 1, smooth(0.018, 0.034, ear));
     const nose = Math.hypot(x, (y - 0.374) * 1.2, z - 0.525); len *= smooth(0.010, 0.026, nose);
-    const bare = Math.max(smooth(0.030, 0.012, y) * (z > -0.36 ? 1 : 0), smooth(0.024, 0.016, eye), smooth(0.021, 0.012, nose));
+    let bare = Math.max(smooth(0.030, 0.012, y) * (z > -0.36 ? 1 : 0), smooth(0.024, 0.016, eye), smooth(0.021, 0.012, nose));
+    if (z > 0.08 && z < 0.26) bare = Math.max(bare, smooth(0.062, 0.040, y));
     const ao = clamp(0.55 + 0.45 * smooth(0.02, 0.22, y + (ny > 0 ? 0.12 : 0)), 0, 1) * (ear < 0.02 && n.getZ(i) > 0.3 ? 0.55 : 1);
     a.set([pale, len, bare, ao], i * 4);
   }
@@ -102,8 +104,10 @@ function shared() {
     for (let k = 0; k <= 6; k++) { const t = k / 6, w = 0.00062 * (1 - t * 0.85), q = o.clone().addScaledVector(d, L * t); q.y -= t * t * 0.020; wp.push(q.x, q.y - w, q.z, q.x, q.y + w, q.z, q.x, q.y, q.z + w * 1.5); if (k) for (let e = 0; e < 3; e++) { const A = base + (k - 1) * 3, f = (e + 1) % 3; wi.push(A + e, A + f, A + 3 + e, A + f, A + 3 + f, A + 3 + e); } }
   }
   const whisk = new T.BufferGeometry(); whisk.setAttribute('position', new T.Float32BufferAttribute(wp, 3)); whisk.setIndex(wi); whisk.computeVertexNormals();
+  // Eyelids: half a shell each, hinged across the middle of the eye
+  const lid = new T.SphereGeometry(0.0166, 22, 9, 0, Math.PI * 2, 0, Math.PI / 2), lid2 = lid.clone().rotateX(Math.PI);
   return (SHARED = {
-    skin: g, shell, eye, nose, whisk,
+    skin: g, shell, eye, nose, whisk, lid, lid2, hands: [handGeometry(1), handGeometry(-1)], mouth: mouthGeometry(g), mouthMat: new T.MeshStandardMaterial({ color: 0x1d100b, roughness: 0.6 }),
     eyeMat: new T.MeshPhysicalMaterial({ color: 0x0d0704, roughness: 0.22, specularIntensity: 0.35, clearcoat: 0.45, clearcoatRoughness: 0.04 }),
     noseMat: new T.MeshStandardMaterial({ color: 0x15100e, roughness: 0.32 }),
     whiskMat: new T.MeshStandardMaterial({ color: 0xe8dfd0, roughness: 0.5 }),
@@ -117,11 +121,12 @@ function furMaterials(coat, u) {
     vec3 furCol(float h){ float mot=texture2D(uNoise,vBind.xz*2.3+vBind.y).r-.5; float pale=smoothstep(.12,.88,vFur.x+mot*.35); vec3 c=mix(uBack,uBelly,pale); c*=.88+mot*.5; 
       c*=mix(.46,1.10,h); c=mix(c,c*vec3(1.12,1.10,1.02)+.010,smoothstep(.72,1.,h)*.5); c*=mix(1.,.46,uWet); return c*vFur.w; }`;
   const uni = { ...cols, ...u, uNoise: U.uNoise, uSunDir: U.uSunDir, uSunCol: U.uSunCol };
-  const skin = patch(new T.MeshStandardMaterial({ roughness: 0.62 }), {
+  const bare = () => patch(new T.MeshStandardMaterial({ roughness: 0.62 }), {
     key: 'otter-skin', uniforms: uni, vPars: COMMON_V, v: { begin_vertex: 'vFur=aFur; vBind=position;' },
     fPars: `varying vec4 vFur; varying vec3 vBind; uniform vec3 uBack,uBelly; uniform float uWet; uniform sampler2D uNoise; ${colour}`,
     f: { map_fragment: 'vec3 fc=furCol(.25); vec3 sk=mix(uBack*.32,vec3(.055,.040,.036),.65); diffuseColor.rgb=mix(fc,sk,vFur.z);', roughnessmap_fragment: 'roughnessFactor=mix(mix(.8,.5,uWet),.42,vFur.z);' },
   });
+  const skin = bare(), paw = bare(), lid = new T.MeshStandardMaterial({ color: cols.uBack.value.clone().multiplyScalar(0.62), roughness: 0.8 });   // hands are not skinned, so they need a copy of their own
   const fur = patch(new T.MeshStandardMaterial({ roughness: 0.7, alphaToCoverage: true }), {
     key: 'otter-fur', uniforms: uni,
     vPars: COMMON_V + 'attribute float aShell; varying float vH; uniform float uShells,uLen,uWet; uniform vec3 uDrag;',
@@ -149,9 +154,12 @@ function furMaterials(coat, u) {
       lights_fragment_end: `{ vec3 vv=normalize(vViewPosition), ld=normalize((viewMatrix*vec4(uSunDir,0.)).xyz); float rim=pow(1.-max(dot(vv,normal),0.),3.); reflectedLight.directDiffuse+=diffuseColor.rgb*uSunCol*rim*(.20+.9*pow(max(dot(-vv,ld),0.),2.))*vH*.7; reflectedLight.indirectDiffuse*=mix(.72,1.,vH); }`,
     },
   });
-  return { skin, fur };
+  return { skin, fur, paw, lid };
 }
 
+const vec = a => new T.Vector3(...a), off = (a, b) => vec(J[a]).sub(vec(J[b]));
+const LIMBS = [['L', 1], ['R', -1]].map(([L, s], i) => ({ L, s, o: i * 10, arm: off('arm' + L, 'chest'), a1: off('fore' + L, 'arm' + L), a2: off('hand' + L, 'fore' + L), elbow: new T.Vector3(s, 0.25, -0.55), leg: off('leg' + L, 'hips'), l1: off('shin' + L, 'leg' + L), l2: off('foot' + L, 'shin' + L), knee: new T.Vector3() }));
+const _hq = new T.Quaternion(), _t = new T.Vector3(), _s = new T.Vector3(), _iq = new T.Quaternion();
 const _q = new T.Quaternion(), _v = new T.Vector3(), _e = new T.Euler(), _chest = new T.Matrix4(), _inv = new T.Matrix4();
 const TAU = Math.PI * 2, wrap = a => a - TAU * Math.round(a / TAU);
 
@@ -188,18 +196,22 @@ export class Otter {
     this.skin.castShadow = true;
     const face = new T.Group(); face.position.set(-J.head[0], -J.head[1], -J.head[2]); this.b.head.add(face);
     this.eyes = [1, -1].map(s => { const e = new T.Mesh(S.eye, S.eyeMat); e.position.set(s * 0.0405, 0.3955, 0.4765); face.add(e); return e; });
+    this.lids = [1, -1].map(s => [S.lid, S.lid2].map(g => { const l = new T.Mesh(g, m.lid); l.position.set(s * 0.0405, 0.3955, 0.4765); l.rotation.order = 'ZXY'; face.add(l); return l; }));
+    this.mouth = new T.Mesh(S.mouth, S.mouthMat); face.add(this.mouth); this.face = { ...FACES.calm }; this.small = [...this.lids.flat(), this.mouth];
+    this.hands = ['L', 'R'].map((L, i) => { const h = new T.Mesh(S.hands[i], m.paw), j = J['hand' + L]; h.position.set(-j[0], -j[1], -j[2]); h.castShadow = h.receiveShadow = true; this.b['hand' + L].add(h); return h; });
+    this.spots = contactSpots(); this.tilt.add(this.spots); this.g = gesture('rest', 0, new Float32Array(25)); this.gt = new Float32Array(25);
     const nose = new T.Mesh(S.nose, S.noseMat); nose.position.set(0, 0.3745, 0.5245); face.add(nose, new T.Mesh(S.whisk, S.whiskMat));
-    this.t = Math.random() * 50; this.stroke = Math.random() * 6; this.cycle = Math.random(); this.pace = 0; this.strideLen = 1; this.paw = [1, 1, 1, 1]; this.w = { swim: 0, dive: 0, float: 0, run: 0, sit: 0, dance: 0, air: 0 };
+    this.t = Math.random() * 50; this.stroke = Math.random() * 6; this.cycle = Math.random(); this.pace = 0; this.strideLen = 1; this.paw = [1, 1, 1, 1]; this.w = { swim: 0, dive: 0, float: 0, run: 0, sit: 0, dance: 0, air: 0, lie: 0 };
     this.lookYaw = 0; this.lookPitch = 0; this.pitch = 0; this.roll = 0; this.blink = 2; this.shells = 20;
   }
 
-  setCoat(c) { for (const m of [this.mats.skin, this.mats.fur]) { m.userData = {}; } this.u.uBackRef = null; this.disposeMats(); const m = this.mats = furMaterials(c, this.u); this.skin.material = m.skin; this.fur.material = m.fur; }
-  disposeMats() { this.mats.skin.dispose(); this.mats.fur.dispose(); }
+  setCoat(c) { for (const m of [this.mats.skin, this.mats.fur]) { m.userData = {}; } this.u.uBackRef = null; this.disposeMats(); const m = this.mats = furMaterials(c, this.u); this.skin.material = m.skin; this.fur.material = m.fur; for (const h of this.hands) h.material = m.paw; for (const l of this.lids.flat()) l.material = m.lid; }
+  disposeMats() { for (const k in this.mats) this.mats[k].dispose(); }
 
   // Fewer fur shells further away; none in the far distance
   lod(dist, max) {
     const n = Math.round(clamp(max * 1.25 - dist / this.size * max * 0.045, 0, max));
-    this.root.visible = dist < 260;
+    this.root.visible = dist < 260; const close = dist < 45; for (const m of this.small) m.visible = close; this.close = close;
     this.fur.visible = n >= 4; this.fur.geometry.instanceCount = n; this.u.uShells.value = Math.max(n, 1);
   }
 
@@ -247,12 +259,37 @@ export class Otter {
     }
   }
 
-  // s: { speed, swim, dive, float, air, dance, sit, pitch, roll, turn, vy, look:[yaw,pitch], wet, eat }
+  // Hands and feet when upright, floating or asleep. The arms go wherever the gesture puts them and
+  // the feet stay flat on the ground.
+  limbs(w, stand) {
+    const b = this.b, g = this.g; if (stand > 0.01) b.hips.updateMatrix();
+    LIMBS.forEach((l, i) => {
+      const arm = b['arm' + l.L]; arm.position.copy(l.arm);
+      if (w > 0.01) {
+        _t.set(g[l.o], g[l.o + 1], g[l.o + 2]); _s.copy(l.arm); const far = _t.distanceTo(_s) - 0.158; if (far > 0) { _s.lerp(_t, Math.min(far, 0.045) / (far + 0.158)); arm.position.lerp(_s, w); }   // the shoulder follows a long reach
+        reach(arm, b['fore' + l.L], b['hand' + l.L], _s, l.a1, l.a2, _t, l.elbow, palmTurn(g, l.o + 3, _hq), w);
+      }
+      this.hands[i].morphTargetInfluences[0] = g[l.o + 9] * w;
+      if (stand > 0.01) {
+        const lie = this.w.lie; _iq.copy(b.hips.quaternion).invert(); _t.set(l.s * lerp(0.112, 0.128, lie), 0.036, b.hips.position.z + lerp(0.050, 0.050, lie)).applyMatrix4(_inv.copy(b.hips.matrix).invert());
+        l.knee.set(l.s * 0.75, 0.35, 1).applyQuaternion(_iq); _hq.setFromAxisAngle(_v.set(0, 1, 0), l.s * lerp(0.30, 0.5, lie)).premultiply(_iq); reach(b['leg' + l.L], b['shin' + l.L], b['foot' + l.L], l.leg, l.l1, l.l2, _t, l.knee, _hq, stand);
+      }
+    });
+  }
+  expression(dt, name, t) {
+    const f = this.face, to = FACES[name] ?? FACES.calm, k = damp(6, dt); for (const q in f) f[q] += (to[q] - f[q]) * k;
+    this.blink -= dt; if (this.blink < 0) this.blink = 1.5 + Math.random() * 4.5; const shut = this.blink < 0.13 ? 1 : 0, up = lerp(-1.12, 0.80, clamp(Math.max(f.lid, shut), 0, 1)), low = lerp(1.15, 0.05, clamp(Math.max(f.low, shut * 0.6), 0, 1));
+    this.lids.forEach(([a, b], i) => { const s = i ? -1 : 1; a.rotation.set(up, 0, -s * f.slant * 0.9); b.rotation.set(low, 0, s * f.low * 0.18); });
+    for (const e of this.eyes) e.scale.setScalar(f.wide); for (const l of this.lids.flat()) l.scale.setScalar(Math.max(1, f.wide * 0.99));
+    const m = this.mouth.morphTargetInfluences; m[0] = Math.max(0, f.smile); m[1] = Math.max(0, -f.smile);
+  }
+
+  // s: { speed, swim, dive, float, air, dance, sit, lie, pitch, roll, turn, vy, look:[yaw,pitch], wet, eat, gest, face }
   animate(dt, s) {
     const w = this.w, b = this.b, k = damp(7, dt), kf = damp(3, dt);
     this.t += dt; const t = this.t;
     w.swim += ((s.swim ? 1 : 0) - w.swim) * k; w.dive += ((s.dive ? 1 : 0) - w.dive) * k; w.float += ((s.float ? 1 : 0) - w.float) * kf;
-    w.sit += ((s.sit ? 1 : 0) - w.sit) * kf; w.dance += ((s.dance ? 1 : 0) - w.dance) * kf; w.air += ((s.air ? 1 : 0) - w.air) * damp(12, dt);
+    w.sit += ((s.sit ? 1 : 0) - w.sit) * kf; w.lie += ((s.lie ? 1 : 0) - w.lie) * damp(2.2, dt); w.dance += ((s.dance ? 1 : 0) - w.dance) * kf; w.air += ((s.air ? 1 : 0) - w.air) * damp(12, dt);
     w.run += (clamp(s.speed / 6.5, 0, 1.25) - w.run) * damp(9, dt);
     this.lookYaw += ((s.look?.[0] ?? 0) - this.lookYaw) * damp(5, dt); this.lookPitch += ((s.look?.[1] ?? 0) - this.lookPitch) * damp(5, dt);
     this.turn = (this.turn ?? 0) + (clamp(s.turn ?? 0, -1, 1) - (this.turn ?? 0)) * damp(6, dt);
@@ -270,7 +307,7 @@ export class Otter {
     R('tail1', 0, sn(t * 0.9) * 0.16 * idle); R('tail2', 0, sn(t * 0.9 - 0.7) * 0.22 * idle); R('tail3', 0, sn(t * 0.9 - 1.4) * 0.26 * idle);
 
     // Walking and bounding: the body moves here, the paws are placed at the end
-    const gait = this.gait(dt, s.speed / this.size, land * (1 - w.air) * (1 - Math.max(w.sit, w.dance)));
+    const gait = this.gait(dt, s.speed / this.size, land * (1 - w.air) * (1 - Math.max(w.sit, w.dance, w.lie)));
     if (gait) {
       const { c, trot, bound } = gait, zf = cs(TAU * (c - 0.13)), zh = cs(TAU * (c - 0.63));
       // Trot: hips and shoulders swing with the legs, the spine snakes between them
@@ -313,42 +350,51 @@ export class Otter {
     }
     // Floating on the back, paws on the chest — the classic otter rest
     if (w.float > 0.01) {
-      const f = w.float, e = s.eat ? 1 : 0;
+      const f = w.float;
       R('neck', 0.52 * f); R('head', 0.42 * f, sn(t * 0.4) * 0.25 * f); R('spine', 0.10 * f); R('chest', 0.08 * f);
       for (const [L, sd] of [['L', 1], ['R', -1]]) {
-        R('arm' + L, (-0.85 - 0.12 * e * sn(t * 9)) * f, 0, 0.35 * sd * f); R('fore' + L, (-1.25 - 0.25 * e * sn(t * 9)) * f, 0.4 * sd * f); R('hand' + L, -0.35 * f);
         R('leg' + L, (0.5 + 0.10 * sn(t * 1.3 + sd)) * f, 0, 0.42 * sd * f); R('foot' + L, -0.55 * f);
       }
       R('tail1', 0.10 * f, sn(t * 0.7) * 0.22 * f); R('tail2', 0, sn(t * 0.7 - 0.8) * 0.25 * f);
     }
+    // What the hands and head are up to
+    { const want = gesture(w.dance > 0.5 ? 'dance' : w.lie > 0.5 || s.lie ? 'pillow' : s.eat ? 'eat' : s.gest ?? 'rest', t, this.gt), kg = damp(11, dt), g = this.g; for (let i = 0; i < 25; i++) g[i] += (want[i] - g[i]) * kg; }
+    // Curled up asleep
+    if (w.lie > 0.01) {
+      const l = w.lie, br = sn(t * 1.25) * 0.5 + 0.5; b.hips.position.y -= 0.102 * l; R('hips', 0.02 * l, 0, 0.10 * l); R('spine', (0.02 - 0.02 * br) * l, 0.52 * l); R('chest', 0.06 * l, 0.55 * l); R('neck', 0.50 * l, 0.62 * l); R('head', -0.22 * l, 0.42 * l, 0.14 * l);
+      R('tail1', -0.04 * l, -0.75 * l); R('tail2', 0.02 * l, -0.85 * l); R('tail3', 0, -0.75 * l);
+    }
     // Sitting up on the haunches (waiting, waving, dancing)
-    const up = Math.max(w.sit, w.dance);
+    const up = Math.max(w.sit, w.dance) * (1 - w.lie);
     if (up > 0.01) {
       const d = w.dance, bt = t * 7.5;
       b.hips.position.y -= 0.075 * up; b.hips.position.z += 0.05 * up;
       R('hips', -0.95 * up, sn(bt * 0.5) * 0.25 * d, sn(bt * 0.5) * 0.12 * d); R('spine', -0.20 * up, 0, -sn(bt * 0.5) * 0.14 * d); R('chest', -0.02 * up); R('neck', 0.52 * up); R('head', 0.55 * up + 0.12 * sn(bt) * d, 0, 0.18 * sn(bt * 0.5) * d);
-      for (const [L, sd] of [['L', 1], ['R', -1]]) {
-        const wave = sd > 0 ? smooth(0.2, 0.8, sn(t * 0.55)) * (1 - d) : 0;
-        R('arm' + L, lerp(-0.12 - wave * 1.3, -1.35 + 0.35 * sn(bt + sd), d) * up, 0, (0.10 + 0.4 * d + wave * 0.4) * sd * up); R('fore' + L, (-0.85 + 0.3 * d + wave * 0.35 * sn(t * 11)) * up); R('hand' + L, 0.55 * up);
-        R('leg' + L, -0.30 * up, 0.25 * sd * up); R('shin' + L, 0.62 * up); R('foot' + L, 0.62 * up);
-      }
+      const g = this.g; R('spine', g[23] * up); R('neck', g[20] * 0.5 * up, g[21] * 0.45 * up); R('head', g[20] * 0.5 * up, g[21] * 0.55 * up, g[22] * up);
       R('tail1', 1.02 * up); R('tail2', 0.10 * up, 0.25 * sn(t * 1.4) * up);
-      b.hips.position.y += Math.abs(sn(bt * 0.5)) * 0.05 * d;
+      b.hips.position.y += Math.abs(sn(bt * 0.5)) * (0.05 * d + 0.030 * g[24] * up * (1 - d));
     }
     // Steering bend and gaze
     const tr = this.turn;
     R('chest', 0, tr * 0.18); R('neck', this.lookPitch * -0.35, tr * 0.16 + this.lookYaw * 0.45); R('head', this.lookPitch * -0.55, this.lookYaw * 0.5); R('spine', 0, tr * 0.12); R('tail1', 0, -tr * 0.25); R('tail2', 0, -tr * 0.3); R('tail3', 0, -tr * 0.3);
 
-    if (gait) this.placePaws(gait);
+    this.limbs(Math.max(up, w.float, w.lie), Math.max(up, w.lie)); if (gait) this.placePaws(gait);
 
+    // Spots under the paws and the body, measured from where the bones have ended up
+    const dry = 1 - Math.max(w.swim, w.float); this.spots.visible = !!this.close && dry > 0.5;
+    if (this.spots.visible) {
+      const spot = (i, x, y, z, rx, rz) => { const k = clamp(1 - y / 0.10, 0, 1) * dry * (1 - w.air); this.spots.setMatrixAt(i, _inv.makeScale(rx * k + 1e-5, 1, rz * k + 1e-5).setPosition(x, 0.009, z)); };
+      b.hips.updateMatrix(); b.spine.updateMatrix(); b.chest.updateMatrix(); _chest.multiplyMatrices(b.hips.matrix, b.spine.matrix).multiply(b.chest.matrix);
+      LEGS.forEach((l, i) => { b[l.up].updateMatrix(); b[l.low].updateMatrix(); _v.copy(b[l.paw].position).applyMatrix4(b[l.low].matrix).applyMatrix4(b[l.up].matrix).applyMatrix4(l.hind ? b.hips.matrix : _chest); spot(i, _v.x, Math.max(0, _v.y - 0.034), _v.z + (l.hind ? 0.045 : 0.022), l.hind ? 0.125 : 0.110, l.hind ? 0.165 : 0.125); });
+      const by = b.hips.position.y - 0.125; spot(4, 0, Math.max(0, by) * 0.55, b.hips.position.z + 0.10 * w.lie, lerp(0.17, 0.27, w.lie), lerp(0.20, 0.42, w.lie)); this.spots.instanceMatrix.needsUpdate = true;
+    }
     this.pitch += ((s.pitch ?? 0) - this.pitch) * damp(9, dt); this.roll += ((s.roll ?? 0) - this.roll) * damp(7, dt);
     // Rolling belly-up pivots around the middle of the body
     const fl = w.float * Math.PI, c = 0.21;
     _q.setFromEuler(_e.set(this.pitch, 0, this.roll + fl, 'YXZ')); this.tilt.quaternion.copy(_q);
     const pv = c * Math.max(w.swim, w.float); _v.set(0, pv, 0).applyQuaternion(_q); this.tilt.position.set(-_v.x, pv - _v.y, -_v.z);
 
-    this.blink -= dt; const lid = this.blink < 0.13 ? 0.12 : 1; if (this.blink < 0) this.blink = 1.5 + Math.random() * 4.5;
-    for (const e of this.eyes) e.scale.y = lid;
+    this.expression(dt, s.face, t);
     this.u.uDrag.value.set(0, 0, -clamp(s.speed, 0, 9) * 0.05);
   }
 }

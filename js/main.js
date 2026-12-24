@@ -1,21 +1,22 @@
 // Go Otter Go! — game loop, player, family, camera and interface.
-import * as T from '../vendor/three.bundle.min.js?v=10';
-import { U, waveAt } from './shared.js?v=10';
-import * as W from './world.js?v=10';
-import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=10';
-import { bakeTextures, paintFoliage } from './textures.js?v=10';
-import { Sky } from './sky.js?v=10';
-import { Terrain, dataTextures } from './terrain.js?v=10';
-import { Water } from './water.js?v=10';
-import { Pipeline, QUALITY } from './render.js?v=10';
-import { Flora } from './flora.js?v=10';
-import { Beacon, Props, Clams, Particles } from './props.js?v=10';
-import { Wildlife } from './animals.js?v=10';
-import { Otter, COATS } from './otter.js?v=10';
-import { Shack, wearHat } from './shack.js?v=10';
-import { Adventures } from './adventures.js?v=10';
-import { Input } from './input.js?v=10';
-import * as Snd from './audio.js?v=10';
+import * as T from '../vendor/three.bundle.min.js?v=11';
+import { U, waveAt } from './shared.js?v=11';
+import * as W from './world.js?v=11';
+import { clamp, lerp, damp, smooth, angDiff } from './noise.js?v=11';
+import { bakeTextures, paintFoliage } from './textures.js?v=11';
+import { Sky } from './sky.js?v=11';
+import { Terrain, dataTextures } from './terrain.js?v=11';
+import { Water } from './water.js?v=11';
+import { Pipeline, QUALITY } from './render.js?v=11';
+import { Flora } from './flora.js?v=11';
+import { Beacon, Props, Clams, Particles } from './props.js?v=11';
+import { Wildlife } from './animals.js?v=11';
+import { Otter, COATS } from './otter.js?v=11';
+import { Shack, wearHat } from './shack.js?v=11';
+import { Adventures } from './adventures.js?v=11';
+import { Moods, heroMood, iconSvg } from './moods.js?v=11';
+import { Input } from './input.js?v=11';
+import * as Snd from './audio.js?v=11';
 
 const $ = id => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle('hidden', !on);
@@ -25,7 +26,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 const opts = Object.assign({ quality: null, music: 0.7, sfx: 0.8, sens: 1 }, store.get('otter2Options', {}));
 
 const maxHearts = () => 5 + (save?.extra ?? 0);
-let shack, adv; const guests = [];   // guests: lost pups that Grandpa sends you to fetch
+let shack, adv, moods; const guests = [];   // guests: lost pups that Grandpa sends you to fetch
 let renderer, scene, camera, sky, terrain, water, flora, props, clams, wild, parts, pipe, input, hero;
 let state = 'loading', save = null, time = 0, shake = 0, hurt = 0, fade = 1, fadeTo = 0, afterFade = null;
 const cam = { yaw: Math.PI, pitch: 0.24, dist: 3.9, pos: new T.Vector3(), look: new T.Vector3(), under: false };
@@ -51,7 +52,7 @@ function buildFamily() {
 }
 
 // ─── Player ──────────────────────────────────────────────────────────────────
-const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, hearts: 5, air: AIR, inv: 0, turbo: 0, ground: true, swim: false, dive: false, idle: 0, floatOn: false, coyote: 0, turn: 0, combo: 0, comboT: 0, stepT: 0, kelp: false, kelpT: 0, wetT: 0, eat: 0, held: 0, shaken: 0 };
+const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, hearts: 5, air: AIR, inv: 0, turbo: 0, ground: true, swim: false, dive: false, idle: 0, floatOn: false, coyote: 0, turn: 0, combo: 0, comboT: 0, stepT: 0, kelp: false, kelpT: 0, wetT: 0, eat: 0, gest: null, gestT: 0, lying: false, held: 0, shaken: 0 };
 let trail = [];
 const waterAt = (x, z) => waveAt(x, z, time, -W.heightAt(x, z));
 
@@ -146,8 +147,9 @@ function poseHero(dt) {
   if (P.held > 0) { pitch = 0.15; roll = P.shaken * 0.7; }   // dangling from somebody's jaws
   // Glance at the nearest thing of interest
   let look = [0, 0], best = 7; for (const f of FAMILY) if (f.status !== 'home') { const d = Math.hypot(f.x - P.x, f.z - P.z); if (d < best && f.status === 'lost') { best = d; look = [clamp(angDiff(Math.atan2(f.x - P.x, f.z - P.z), P.yaw), -1.1, 1.1), 0]; } }
+  P.gestT -= dt; if (P.idle < 0.05) P.gestT = 0; const [gest0, face0, nap] = heroMood(P, { won: state === 'won', threat: scare, hearts: P.hearts, night: U.uNight.value, act: P.gestT > 0 ? P.gest : null }); P.lying = !!nap && P.ground;
   hero.root.position.set(P.x, P.y, P.z); hero.root.rotation.y = P.yaw;
-  hero.animate(dt, { speed: hs, swim: P.swim, dive: P.dive, float: P.floatOn, air: !P.ground && !P.swim, vy: P.vy, sit: P.sit, dance: state === 'won', pitch, roll, turn: P.turn, look, wet: P.wetT, eat: P.eat > 0 });
+  hero.animate(dt, { speed: hs, swim: P.swim, dive: P.dive, float: P.floatOn, air: !P.ground && !P.swim, vy: P.vy, sit: P.sit || (P.gestT > 0 && P.ground && !P.lying), lie: P.lying, dance: state === 'won', pitch, roll, turn: P.turn, look, wet: P.wetT, eat: P.eat > 0, gest: gest0, face: face0 });
   hero.root.visible = !(P.inv > 0 && P.inv < 2.2 && Math.sin(P.inv * 28) > 0.45);
   hero.lod(camera.position.distanceTo(hero.root.position), pipe.q.fur);
   U.uPlayer.value.set(P.x, P.y, P.z);
@@ -156,7 +158,7 @@ function poseHero(dt) {
 function updateFamily(dt) {
   const crew = [...FAMILY, ...guests], line = crew.filter(f => f.status === 'with');
   for (const f of crew) {
-    const o = f.o; let s = { speed: 0 }; if (f.status === 'gone') { o.root.visible = false; f.beacon.update(dt, f.x, f.y, f.z, 99, false); continue; } f.beacon.update(dt, f.x, f.y, f.z, Math.hypot(P.x - f.x, P.z - f.z), f.status === 'lost' && state === 'play'); const wl = waterAt(f.x, f.z);
+    const o = f.o; let s = { speed: 0 }; if (f.status === 'gone') { o.root.visible = false; if (f.m) f.m.bubble.visible = false; f.beacon.update(dt, f.x, f.y, f.z, 99, false); continue; } f.beacon.update(dt, f.x, f.y, f.z, Math.hypot(P.x - f.x, P.z - f.z), f.status === 'lost' && state === 'play'); const wl = waterAt(f.x, f.z);
     if (f.status === 'lost') {
       const d = Math.hypot(P.x - f.x, P.z - f.z); if (d < 14) f.yaw += angDiff(Math.atan2(P.x - f.x, P.z - f.z), f.yaw) * damp(2, dt);
       if (f.pose === 'float') { f.y = wl - 0.21 * f.size - 0.04; s = { speed: 0, swim: 1, float: 1, wet: 1 }; } else { f.y = W.surfaceAt(f.x, f.z); s = { speed: 0, sit: 1 }; }
@@ -181,12 +183,14 @@ function updateFamily(dt) {
       // Home at last
       if (state === 'play' && Math.hypot(P.x - props.den.x, P.z - props.den.z) < 11 && !P.swim) { f.status = 'nesting'; f.walk = 0; familyHud(); writeSave(); if (f.guest) { alertMsg(`${f.name} is safe at home!`); adv.home(); } else if (save.won) { /* only back from a game */ } else if (FAMILY.every(a => a.status === 'nesting' || a.status === 'home')) win(); else { const left = FAMILY.filter(a => a.status === 'lost').length; if (left) alertMsg(`${f.name} is safe at home. ${left} still to find.`); } }
     } else {
-      const n = f.nest, dx = n.x - f.x, dz = n.z - f.z, d = Math.hypot(dx, dz);
+      const roam = f.status === 'home' && state === 'play' && !f.guest ? moods.rove(dt, f) : null, n = roam ?? (f.status === 'home' && state === 'play' && !f.guest ? { x: f.x, z: f.z, yaw: f.yaw } : f.nest), dx = n.x - f.x, dz = n.z - f.z, d = Math.hypot(dx, dz);
       if (f.status === 'nesting') { const sp = Math.min(d, 3.4 * dt); f.x += dx / (d || 1) * sp; f.z += dz / (d || 1) * sp; f.speed = 3.4; f.yaw += angDiff(Math.atan2(dx, dz), f.yaw) * damp(8, dt); if (d < 0.1) f.status = 'home'; }
-      else { f.speed = 0; f.yaw += angDiff(state === 'won' ? Math.atan2(P.x - f.x, P.z - f.z) : n.yaw, f.yaw) * damp(3, dt); }
-      f.y = W.surfaceAt(f.x, f.z); const sl = f.speed ? slope(f.x, f.y, f.z, f.yaw, f.size) : [0, 0]; s = { speed: f.speed, sit: f.status === 'home' && state !== 'won', dance: state === 'won', pitch: sl[0], roll: sl[1] };
+      else if (roam && d > 0.12) { const v = moods.pace(f) * clamp(d * 1.4, 0.35, 1), sp = Math.min(d, v * dt); f.x += dx / d * sp; f.z += dz / d * sp; f.speed += (v - f.speed) * damp(8, dt); f.yaw += angDiff(Math.atan2(dx, dz), f.yaw) * damp(7, dt); }
+      else { f.speed = 0; const near = !f.m?.sleeping && Math.hypot(P.x - f.x, P.z - f.z) < 5; f.yaw += angDiff(state === 'won' || near ? Math.atan2(P.x - f.x, P.z - f.z) : n.yaw, f.yaw) * damp(3, dt); }
+      f.y = W.surfaceAt(f.x, f.z); const sl = f.speed ? slope(f.x, f.y, f.z, f.yaw, f.size) : [0, 0]; s = { speed: f.speed, sit: f.status === 'home' && state !== 'won' && f.speed < 0.2, dance: state === 'won', pitch: sl[0], roll: sl[1] };
     }
-    const dc = Math.hypot(f.x - camera.position.x, f.z - camera.position.z); o.root.position.set(f.x, f.y, f.z); o.root.rotation.y = f.yaw; o.lod(dc, Math.round(pipe.q.fur * 0.85)); if (state === 'play' && camera.position.distanceTo(o.root.position) < 1.25 * f.size) o.root.visible = false; if (dc < 130) o.animate(dt, s);
+    moods.pose(dt, f, s); const hop = f.m.hop;
+    const dc = Math.hypot(f.x - camera.position.x, f.z - camera.position.z); o.root.position.set(f.x, f.y + hop, f.z); o.root.rotation.y = f.yaw; o.lod(dc, Math.round(pipe.q.fur * 0.85)); if (state === 'play' && camera.position.distanceTo(o.root.position) < 1.25 * f.size) o.root.visible = false; if (dc < 130) o.animate(dt, s);
   }
 }
 function foundFamily(f) {
@@ -328,7 +332,10 @@ function updateAct() {
   if (state === 'play' && P.held <= 0) {
     if (adv.canDig()) a = { text: 'Dig', go: () => adv.dig() };
     else if (Math.hypot(P.x - shack.fx, P.z - shack.fz) < 2.1) a = { text: 'Shop', go: openShop };
-    else if (save.won && !adv.on) { let bd = 1.9; for (const f of FAMILY) if (f.status === 'home') { const d = Math.hypot(f.x - P.x, f.z - P.z); if (d < bd) { bd = d; a = { text: `Talk to ${f.name}`, go: () => askToPlay(f) }; } } }
+    else if (!adv.on && !scare && speechT <= 0) {   // help somebody who needs it, or have a chat; once everyone is home, a chat leads to a game
+      let bd = 2.1, who = null; for (const f of FAMILY) if (f.status === 'home' || (f.status === 'with' && P.idle > 0.4 && !P.swim)) { const d = Math.hypot(f.x - P.x, f.z - P.z) - (f.m.wish ? 1.5 : 0), far = f.m.wish ? 0.8 : 2.1; if (d < Math.min(bd, far)) { bd = d; who = f; } }
+      if (who) a = moods.offer(who) ?? { text: `Talk to ${who.name}`, go: () => { if (save.won && who.status === 'home' && !who.m.wish) askToPlay(who); else moods.chat(who); } };
+    }
   }
   const press = input.take('e'); if (a?.text !== act?.text) { show('act', !!a); if (a) $('act-text').textContent = a.text; } act = a; if (press && a) a.go();
 }
@@ -352,7 +359,8 @@ function fadeOut(fn) { fadeTo = 1; afterFade = fn; }
 const HEART = 'M12 21C5 15.4 2 11.9 2 7.9 2 5 4.2 3 6.8 3 8.900 3 10.900 4.200 12 6.300 13.100 4.200 15.100 3 17.200 3 19.800 3 22 5 22 7.900 22 11.900 19 15.400 12 21Z';
 function heartsHud() { const h = $('hearts'); h.replaceChildren(...Array.from({ length: maxHearts() }, (_, i) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', HEART); p.setAttribute('fill', i < P.hearts ? '#e8624a' : '#1b3a40'); s.append(p); if (i >= P.hearts) s.setAttribute('class', 'off'); return s; })); }
 function clamHud() { $('clam-n').textContent = purse(); $('clam-t').textContent = `clams (found ${save.clams.length} of ${clams.items.length})`; const c = $('clams'); c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
-function familyHud() { $('family').replaceChildren(...[...FAMILY, ...guests.filter(g => g.status === 'lost' || g.status === 'with')].map(f => { const d = document.createElement('div'), i = document.createElement('i'); i.textContent = f.status === 'lost' ? '?' : f.name[0]; i.style.setProperty('--c', f.col); d.className = f.status === 'lost' ? '' : f.status === 'with' ? 'with' : 'home'; d.append(i, f.name); if (save?.won && !f.guest) { const s = document.createElement('small'), n = adv.stars(f.id); s.textContent = '★'.repeat(n) + '☆'.repeat(3 - n); d.append(s); } return d; })); }
+function familyHud() { $('family').replaceChildren(...[...FAMILY, ...guests.filter(g => g.status === 'lost' || g.status === 'with')].map(f => { const d = document.createElement('div'), i = document.createElement('i'); i.textContent = f.status === 'lost' ? '?' : f.name[0]; i.style.setProperty('--c', f.col); const mood = f.status !== 'lost' && moods?.icon(f); if (mood) { const e = document.createElement('em'); e.innerHTML = iconSvg(mood); i.append(e); }   // fixed artwork from moods.js
+  d.className = f.status === 'lost' ? '' : f.status === 'with' ? 'with' : 'home'; d.append(i, f.name); if (save?.won && !f.guest) { const s = document.createElement('small'), n = adv.stars(f.id); s.textContent = '★'.repeat(n) + '☆'.repeat(3 - n); d.append(s); } return d; })); }
 
 // ─── Minimap ─────────────────────────────────────────────────────────────────
 let mapImg;
@@ -456,7 +464,7 @@ function frame(now) {
 function setQuality(name) { opts.quality = name; store.set('otter2Options', opts); $('quality').value = name; const q = QUALITY[name]; pipe.auto = 1; pipe.cap = 1; pipe.setQuality(q); sky.setShadow(q.shadow, q.range); flora.setQuality(q); }
 function writeSave() { save.family = Object.fromEntries(FAMILY.map(f => [f.id, save.won || f.status === 'nesting' ? 'home' : f.status])); save.time = sky.time; store.set('otter2Save', save); show('resume-save', true); }
 function begin(s) {
-  clearMessages(); if (adv.on) adv.stop(); guests.forEach(f => { f.status = 'gone'; }); save = s; save.bag ??= {}; save.hats ??= []; save.stars ??= {}; stinkT = findT = 0; Snd.start(); applyCoat(save.coat); wearHat(hero, save.hat); clams.items.forEach(c => { c.got = save.clams.includes(c.i); }); P.hearts = maxHearts(); P.turbo = 0; P.inv = 0;
+  clearMessages(); if (adv.on) adv.stop(); guests.forEach(f => { f.status = 'gone'; }); save = s; save.bag ??= {}; save.hats ??= []; save.stars ??= {}; stinkT = findT = 0; moods.reset(); Snd.start(); applyCoat(save.coat); wearHat(hero, save.hat); clams.items.forEach(c => { c.got = save.clams.includes(c.i); }); P.hearts = maxHearts(); P.turbo = 0; P.inv = 0;
   FAMILY.forEach(f => { f.status = save.family?.[f.id] ?? 'lost'; if (f.status === 'home') { f.x = f.nest.x; f.z = f.nest.z; } else { f.x = f.lost.x; f.z = f.lost.z; } f.speed = 0; });
   goHome(); FAMILY.forEach(f => { if (f.status === 'with') { f.x = P.x; f.z = P.z; f.y = P.y; } });
   if (save.time != null) sky.time = save.time; sky.envAge = 1e9; heartsHud(); clamHud(); familyHud(); bagHud(); screen(null); show('hud'); state = 'play'; input.enable(true); input.look.idle = 0; writeSave();
@@ -468,7 +476,7 @@ function applyCoat(id) { const c = COATS.find(q => q.id === id) ?? COATS[0]; her
 function pause(force) {
   if (state === 'play') { state = 'paused'; input.enable(false); show('stop-game', !!adv.on); screen('paused'); Snd.suspend(true); $('unpause').focus(); } else if (state === 'paused' && force !== true) { state = 'play'; screen(null); show('hud'); input.enable(true); Snd.suspend(false); last = performance.now(); }
 }
-function toTitle() { if (adv.on) adv.stop(); state = 'title'; show('hud', false); screen('title'); Snd.suspend(false); goHome(); sky.time = 0.315; sky.envAge = 1e9; $('play').textContent = 'Begin the journey'; }
+function toTitle() { if (adv.on) adv.stop(); moods.reset(); moods.hide(); state = 'title'; show('hud', false); screen('title'); Snd.suspend(false); goHome(); sky.time = 0.315; sky.envAge = 1e9; $('play').textContent = 'Begin the journey'; }
 function menus() {
   $('speech').onclick = nextSpeech; addEventListener('keydown', e => { if (e.code === 'Enter' && state === 'play' && speechT > 0) nextSpeech(); });
   $('name').value = opts.name ?? '';
@@ -488,7 +496,7 @@ function menus() {
 }
 
 // Handles used by the automated checks
-const api = { music: () => Snd.nowPlaying(), get adv() { return adv; }, get shack() { return shack; }, get save() { return save; }, get act() { return act; }, get cam() { return cam; }, guests, purse: () => purse(), openShop: () => openShop(), adapt: true, frozen: false, ready: false, P, W, U, FAMILY, step, get state() { return state; }, get hero() { return hero; }, get wild() { return wild; }, get sky() { return sky; }, get clams() { return clams; }, get input() { return input; }, get pipe() { return pipe; }, camera: () => camera, render: () => pipe.render(sky.exposure), place };
+const api = { get moods() { return moods; }, music: () => Snd.nowPlaying(), get adv() { return adv; }, get shack() { return shack; }, get save() { return save; }, get act() { return act; }, get cam() { return cam; }, guests, purse: () => purse(), openShop: () => openShop(), adapt: true, frozen: false, ready: false, P, W, U, FAMILY, step, get state() { return state; }, get hero() { return hero; }, get wild() { return wild; }, get sky() { return sky; }, get clams() { return clams; }, get input() { return input; }, get pipe() { return pipe; }, camera: () => camera, render: () => pipe.render(sky.exposure), place };
 window.otter2 = api;
 
 async function boot() {
@@ -511,6 +519,12 @@ async function boot() {
   await prog(0.76, 'Waking the wildlife'); wild = new Wildlife(scene);
   await prog(0.84, 'Combing the otters'); hero = new Otter(scene, { size: SIZE_P, headScale: 1.08 }); buildFamily(); drawMapImage(); shack = new Shack(scene, props);
   adv = new Adventures(scene, water, { p: P, family: FAMILY, guests, den: props.den, water, parts, snd: Snd.fx, save: () => save, say: speak, alert: alertMsg, fade: fadeOut, hud: () => { if (save) familyHud(); }, reward, playing: () => state === 'play', danger: (x, z) => [...wild.big.bears, ...wild.big.wolves].some(b => Math.hypot(b.home[0] - x, b.home[1] - z) < 55) });
+  moods = new Moods(scene, {
+    player: P, family: FAMILY, guests, den: props.den, parts, snd: Snd.fx, heal, purse, name: () => save.name, threat: () => scare, shown: () => state === 'play' || state === 'paused', busy: () => state !== 'play' || !!adv.on || scare > 0, alert: alertMsg, hud: () => { if (save && state !== 'title') familyHud(); },
+    say: (n, t) => { speechQ.length = 0; speechT = 0; speak(n, t); }, pay: n => { save.spent = (save.spent ?? 0) + n; clamHud(); writeSave(); }, hero: (gest, face, t) => { P.gest = [gest, face]; P.gestT = t; P.idle = Math.max(P.idle, 0.5); },
+    wished: f => { if (save.moodHint) return; save.moodHint = true; writeSave(); alertMsg(`Look, ${f.name} has a thought bubble! It shows how ${f.name} feels. Stand close to help.`); },
+    thanks: () => { save.earned = (save.earned ?? 0) + 5; clamHud(); writeSave(); Snd.fx.coins(); alertMsg('You are so kind! Your family found 5 clams for you.'); },
+  });
   input = new Input(view, pause); pipe = new Pipeline(renderer, scene, camera, water); setQuality(opts.quality); menus(); save = { name: 'Otto', clams: [], played: 0, family: {} };
   await prog(0.93, 'Letting the light in'); toTitle(); screen('loading'); fade = fadeTo = 0; step(0.016); pipe.render(sky.exposure);
   await prog(1); screen('title'); api.ready = true; requestAnimationFrame(t => { last = t; frame(t); });

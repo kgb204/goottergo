@@ -1,11 +1,11 @@
 // Predators and wildlife: sharks, eagles, crabs, gulls and fish (beasts.js has the big ones).
-import * as T from '../vendor/three.bundle.min.js?v=10';
-import { U, patch } from './shared.js?v=10';
-import { CAUSTIC_GLSL } from './terrain.js?v=10';
-import { sculpt, loft, blade, paint } from './sculpt.js?v=10';
-import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=10';
-import * as W from './world.js?v=10';
-import { BigAnimals } from './beasts.js?v=10';
+import * as T from '../vendor/three.bundle.min.js?v=11';
+import { U, patch } from './shared.js?v=11';
+import { CAUSTIC_GLSL } from './terrain.js?v=11';
+import { sculpt, loft, blade, paint } from './sculpt.js?v=11';
+import { mkRng, noise2, noise3, clamp, lerp, damp, smooth, angDiff } from './noise.js?v=11';
+import * as W from './world.js?v=11';
+import { BigAnimals } from './beasts.js?v=11';
 
 const merge = gs => T.mergeGeometries(gs.map(g => { const h = g.index ? g : T.mergeVertices(g); for (const k of Object.keys(h.attributes)) if (!['position', 'normal', 'color', 'aLeg', 'aJaw'].includes(k)) h.deleteAttribute(k); return h; }));
 const flat = (g, r, gg, b) => paint(g, () => [r, gg, b]);

@@ -142,6 +142,7 @@ export const fx = {
   squeak: (p = 1) => { beep(1150 * p, 'sine', 0.13, 0.10, 1750 * p); beep(1350 * p, 'sine', 0.18, 0.09, 1050 * p, 0.17); },
   bubble: () => beep(300 + Math.random() * 300, 'sine', 0.09, 0.035, 900),
   giggle: (v = 1, p = 1) => [0, 0.11, 0.22, 0.35].forEach((d, i) => beep((1250 - i * 90) * p, 'sine', 0.09, 0.09 * v, (1600 - i * 120) * p, d)),
+  lullaby: () => [67, 64, 67, 0, 67, 64, 67, 0, 64, 67, 72, 71, 69, 69, 67].forEach((n, i) => { if (n) { beep(midi(n), 'sine', 0.62, 0.10, null, i * 0.34); beep(midi(n - 12), 'triangle', 0.7, 0.035, null, i * 0.34 + 0.02); } }),
   coins: () => [0, 0.07, 0.15].forEach((d, i) => beep([1568, 1976, 2637][i], 'triangle', 0.18, 0.09, null, d)),
   gulp: () => { beep(260, 'sine', 0.12, 0.16, 420); beep(300, 'sine', 0.14, 0.16, 520, 0.15); },
   nope: () => beep(220, 'triangle', 0.22, 0.12, 165),
